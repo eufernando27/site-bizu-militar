@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Pagar com cartão | Bizu Militar</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="icon" href="img/logo-128.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header id="topo"><a class="marca" href="/"><img src="img/logo-128.png" width="42" height="42" alt=""><b>Bizu Militar</b></a></header>
+<main class="faixa"><div class="pagar">
+<a href="/#pagar">Formas de pagamento</a>
+<h1 id="titulo">Pagar com cartão</h1>
+<p id="resumo" class="cinza">Carregando…</p>
+<p id="erro" class="erro" role="alert"></p>
+<div id="formulario"></div>
+<div id="banco"></div>
+<p class="peq cinza">Pagamento processado pelo Mercado Pago. O site não vê nem guarda o número do cartão.</p>
+</div></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="api.js"></script>
+<script src="https://sdk.mercadopago.com/js/v2"></script>
+<script src="cartao.js"></script>
+</body>
+</html>
