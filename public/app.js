@@ -49,7 +49,7 @@ function moldura() {
   $('#topo').innerHTML = `<a class="marca" href="#inicio"><img src="img/logo-128.png" alt="" width="44" height="44"><span>${esc(S.site.nome)}</span></a><nav aria-label="Principal">${MENU.map(x => `<a href="#${x[0]}" ${atual(x[0])}>${x[1]}</a>`).join('')}</nav>` +
     (S.eu ? (S.eu.admin ? `<a class="bt forte mini" href="#admin" ${atual('admin')}>Admin</a>` : `${S.eu.total ? '' : '<a class="bt sol mini" href="#planos">Assinar</a>'}`) + `<a class="avatar" href="#perfil" aria-label="Meu perfil" data-fp-eu data-inicial="${esc(S.eu.nome.trim()[0].toUpperCase())}">${BizuFoto.miolo(S.eu.nome, S.eu.foto)}</a>` : '<a class="bt liso mini" href="#entrar">Entrar</a><a class="bt forte mini criar" href="#cadastro">Criar conta</a>');
   $('#abas').innerHTML = [...MENU.filter(x => ['inicio', 'questoes', 'aulas', 'editais'].includes(x[0])), ['menu', 'Menu', 'menu']].map(x => `<a href="#${x[0]}" ${atual(x[0])}>${ic(x[2], 22)}${x[1]}</a>`).join('');
-  $('#rodape').innerHTML = `<div class="faixa"><div class="linha"><img src="img/logo-128.png" alt="" width="56" height="56"><p><b>${esc(S.site.nome)}</b><br>Vídeos e PDFs de terceiros pertencem aos seus autores. Confira sempre o edital oficial.${S.site.contato ? '<br>Contato: ' + esc(S.site.contato) : ''}</p></div><nav><a href="#questoes">Questões</a><a href="#assistente">Assistente Caveira</a><a href="#aulas">Aulas</a><a href="#editais">Editais</a><a href="#noticias">Notícias</a><a href="#planos">Planos</a><a href="#creditos">Créditos das fotos</a></nav></div>`;
+  $('#rodape').innerHTML = `<div class="faixa"><div class="linha"><img src="img/logo-128.png" alt="" width="56" height="56"><p><b>${esc(S.site.nome)}</b><br>Vídeos e PDFs de terceiros pertencem aos seus autores. Confira sempre o edital oficial.${S.site.contato ? '<br>Contato: ' + esc(S.site.contato) : ''}</p></div><nav><a href="#questoes">Questões</a><a href="#assistente">Assistente Caveira</a><a href="#aulas">Aulas</a><a href="#editais">Editais</a><a href="#noticias">Notícias</a><a href="#planos">Planos</a><a href="#creditos">Créditos das fotos</a><a href="termos.html">Termos de Uso</a><a href="privacidade.html">Privacidade</a></nav></div>`;
 }
 
 /* ---------- questão (usada na vitrine e no estudo) ---------- */
@@ -199,6 +199,11 @@ const lembrete = () => { const e = S.eu; if (!e || e.admin || !e.validade) retur
 const aviso_ = (t, b) => `<div class="aviso-plano" style="margin:18px 0 0">${ic('relogio')}<span>${t}</span><a class="bt forte mini" href="#pagar">${b}</a></div>`;
 const precisaEntrar = m => `<section class="faixa"><div class="vazio"><h2>${m}</h2><p class="cinza">É grátis e leva menos de um minuto.</p><div class="linha"><a class="bt sol" href="#cadastro">Criar conta grátis</a><a class="bt" href="#entrar">Já tenho conta</a></div></div></section>`;
 // botão do Google (logo oficial em SVG) + divisor "ou", nas telas de entrar/cadastro
+// aceite dos Termos/Privacidade: checkbox antes do Google e do form de cadastro;
+// entrarGoogle e o envio "cadastrar" bloqueiam sem marcar (login por e-mail de
+// conta já existente não passa pelo checkbox)
+const aceiteTermosHTML = () => `<label class="lado aceite"><input id="aceite-termos" type="checkbox"><span>Li e aceito os <a href="termos.html" target="_blank" rel="noopener">Termos de Uso</a> e a <a href="privacidade.html" target="_blank" rel="noopener">Política de Privacidade</a></span></label>`;
+const exigirAceite = () => { const c = $('#aceite-termos'); if (c && !c.checked) { c.focus(); throw new Error('Para continuar, marque que leu e aceita os Termos de Uso e a Política de Privacidade.'); } };
 const botaoGoogle = rotulo => `<button type="button" class="bt-google" data-c="entrarGoogle"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.9 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg>${rotulo}</button><div class="ou" aria-hidden="true"><span>ou</span></div>`;
 
 const telas = {
@@ -407,11 +412,11 @@ const telas = {
   pago() { return S.eu ? `<section class="faixa"><div class="vazio pago">${ic('certo', 44)}<h1>${S.eu.total ? 'Acesso liberado' : 'Pagamento em análise'}</h1><p>${!S.eu.total ? 'Assim que o Mercado Pago aprovar, seu acesso é liberado sozinho.' : S.eu.renova ? `Seu plano Total está ativo e renova sozinho por ${reais(S.eu.renova.valor)}. ${S.eu.renova.proxima > Date.now() + 864e5 ? `Próxima cobrança em ${quando(S.eu.renova.proxima)}.` : 'A cobrança pode levar cerca de uma hora para aparecer.'}` : `Seu plano Total vale até ${quando(S.eu.validade)}.`}</p><div class="linha"><a class="bt forte" href="#editais">Ver cursos liberados</a><a class="bt" href="#novocaderno">Criar caderno</a></div></div></section>` : telas.inicio(); },
   entrar() {
     if (window.PREVIA) return window.PREVIA.entrada;
-    return `<section class="faixa"><div class="entrada"><h1>Entrar</h1>${botaoGoogle('Entrar com Google')}<form data-f="entrar"><label>E-mail<input id="email" name="email" type="email" autocomplete="email" required></label><label>Senha<input id="senha" name="senha" type="password" autocomplete="current-password" required></label><p class="erro" role="alert"></p><button class="sol">Entrar</button></form><p>Ainda não tem conta? <a href="#cadastro">Criar conta grátis</a></p><p class="peq cinza">Esqueceu a senha? Peça uma nova ao suporte${S.site.contato ? ': ' + esc(S.site.contato) : ''}.</p></div></section>`;
+    return `<section class="faixa"><div class="entrada"><h1>Entrar</h1>${aceiteTermosHTML()}${botaoGoogle('Entrar com Google')}<form data-f="entrar"><label>E-mail<input id="email" name="email" type="email" autocomplete="email" required></label><label>Senha<input id="senha" name="senha" type="password" autocomplete="current-password" required></label><p class="erro" role="alert"></p><button class="sol">Entrar</button></form><p>Ainda não tem conta? <a href="#cadastro">Criar conta grátis</a></p><p class="peq cinza">Esqueceu a senha? Peça uma nova ao suporte${S.site.contato ? ': ' + esc(S.site.contato) : ''}.</p></div></section>`;
   },
   cadastro() {
     if (window.PREVIA) return window.PREVIA.entrada;
-    return `<section class="faixa"><div class="entrada"><h1>Criar conta grátis</h1>${botaoGoogle('Criar conta com Google')}<form data-f="cadastrar"><label>Nome<input id="nome" name="nome" autocomplete="name" maxlength="60" required></label><label>E-mail<input id="email" name="email" type="email" autocomplete="email" required></label><label>Senha, com pelo menos 8 caracteres<input id="senha" name="senha" type="password" autocomplete="new-password" minlength="8" required></label><p class="erro" role="alert"></p><button class="sol">Criar conta</button></form><p>Já tem conta? <a href="#entrar">Entrar</a></p></div></section>`;
+    return `<section class="faixa"><div class="entrada"><h1>Criar conta grátis</h1>${aceiteTermosHTML()}${botaoGoogle('Criar conta com Google')}<form data-f="cadastrar"><label>Nome<input id="nome" name="nome" autocomplete="name" maxlength="60" required></label><label>E-mail<input id="email" name="email" type="email" autocomplete="email" required></label><label>Senha, com pelo menos 8 caracteres<input id="senha" name="senha" type="password" autocomplete="new-password" minlength="8" required></label><p class="erro" role="alert"></p><button class="sol">Criar conta</button></form><p>Já tem conta? <a href="#entrar">Entrar</a></p></div></section>`;
   },
   conta() {
     if (!S.eu) return precisaEntrar('Entre para ver sua conta');
@@ -590,7 +595,7 @@ zoom: b => { leitor.zoom = Math.min(3, Math.max(1, leitor.zoom + +b.dataset.z));
   },
   async copiar(b) { try { await navigator.clipboard.writeText(b.dataset.t); avisar('Copiado'); } catch { avisar('Selecione o texto e copie manualmente'); } },
   async sair() { await api('sair'); F = {}; await recarregar(); ir('inicio'); },
-  async entrarGoogle(b) { b.disabled = true; try { await api('entrarComGoogle', { destino: 'perfil' }); } catch (e) { b.disabled = false; throw e; } },
+  async entrarGoogle(b) { exigirAceite(); b.disabled = true; try { await api('entrarComGoogle', { destino: 'perfil' }); } catch (e) { b.disabled = false; throw e; } },
   async reenviarConfirmacao(b) { b.disabled = true; try { await api('reenviarConfirmacao', { email: b.dataset.email }); avisar('Link reenviado. Confira seu e-mail (e a caixa de spam).'); } finally { b.disabled = false; } },
   async excluirConta(b) { if (!confirmar(b)) return; await api('excluirConta'); await recarregar(); avisar('Conta excluída'); ir('inicio'); },
   async previaEntrar(b) { window.PREVIA.entrar(b.dataset.u); F = {}; editando = null; abaAdmin = 'visao'; await recarregar(); ir(S.eu.admin ? 'admin' : 'perfil'); },
@@ -674,6 +679,7 @@ const envios = {
     await depoisDeEntrar();
   },
   cadastrar: async d => {
+    exigirAceite(); d.aceiteTermos = '2026-12-25';
     const r = await api('cadastrar', d);
     if (r.confirmarEmail) { // conta criada, falta confirmar o e-mail pelo link
       vez++;

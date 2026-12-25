@@ -115,6 +115,7 @@ code{background:var(--fundo);padding:3px 8px;border-radius:6px;overflow-wrap:any
 .ou{display:flex;align-items:center;gap:12px;color:var(--cinza);font-size:14px;font-weight:600}
 .ou::before,.ou::after{content:'';flex:1;border-top:1.5px solid var(--linha)}
 .entrada .erro .liso{color:inherit;text-decoration:underline;font-weight:700;padding:2px 4px;min-height:0}
+.aceite{align-items:flex-start;font-weight:500}.aceite input{flex:none;margin-top:2px}.aceite a{text-decoration:underline;font-weight:700}
 
 /* Assistente Caveira: chat guiado, chips, contador e paywall */
 .cav{max-width:1180px}

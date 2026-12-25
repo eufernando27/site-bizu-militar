@@ -107,7 +107,7 @@ async function api(acao, corpo = {}) {
       if (nome.length < 2) throw new Error('Diga como quer ser chamado.');
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Confira o e-mail.');
       if (txt(corpo.senha).length < 8) throw new Error('A senha precisa ter pelo menos 8 caracteres.');
-      const { data, error } = await sb.auth.signUp({ email, password: String(corpo.senha), options: { data: { nome }, emailRedirectTo: enderecoRetorno() } });
+      const { data, error } = await sb.auth.signUp({ email, password: String(corpo.senha), options: { data: { nome, ...(corpo.aceiteTermos ? { aceite_termos: txt(corpo.aceiteTermos, 20) } : {}) }, emailRedirectTo: enderecoRetorno() } });
       if (error) {
         if (/already|registered|exists/i.test(error.message)) throw new Error('Já existe uma conta com este e-mail. Tente entrar.');
         if (/password/i.test(error.message)) throw new Error('A senha precisa ter pelo menos 8 caracteres.');
