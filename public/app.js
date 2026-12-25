@@ -12,7 +12,7 @@ const ic = (n, t = 20, cheio) => `<svg width="${t}" height="${t}" viewBox="0 0 2
 let S = null, vez = 0;                                   // S = dados gerais do site
 let F = {}, ids = [], pos = 0, Q = null, pediu = false;  // filtros e questão aberta
 let CAV = null;  // pedido em montagem no Assistente Caveira
-let tipoAula = '', buscaAula = '', abaEdital = 'abertos', abaAdmin = 'visao', ADM = null, editando = null, PV = {}, periodo = 'mensal';
+let tipoAula = '', buscaAula = '', abaEdital = 'abertos', grupoEdital = '', abaAdmin = 'visao', ADM = null, editando = null, PV = {}, periodo = 'mensal';
 const avisar = m => { const a = $('#aviso'); a.textContent = m; clearTimeout(avisar.t); avisar.t = setTimeout(() => a.textContent = '', 3800); };
 const recarregar = async () => { S = await api('inicio'); if (CAV && CAV.usuario !== S.eu?.id) CAV = null; moldura(); };
 addEventListener('bizu-foto-mudou', e => { if (S?.eu) S.eu.foto = e.detail.foto; }); // foto-perfil.js salvou/removeu
@@ -266,9 +266,14 @@ const telas = {
   },
 
   editais() {
-    const ab = S.concursos.filter(aberto), pa = S.concursos.filter(c => !aberto(c)).reverse(), l = abaEdital === 'abertos' ? ab : pa;
+    const GRUPOS = [['', 'Todas'], ['policial', 'Policial'], ['tribunais', 'Tribunais'], ['fiscal', 'Fiscal'], ['bancario', 'Bancário'], ['administrativo', 'Administrativo'], ['militar', 'Militar']];
+    const grupoDe = c => ({ pm: 'policial', civil: 'policial', bombeiros: 'policial', prf: 'policial', pf: 'policial', policiapenal: 'policial', guarda: 'policial', tribunais: 'tribunais', fiscal: 'fiscal', bancario: 'bancario', administrativo: 'administrativo', exercito: 'militar', marinha: 'militar' }[c.carreira] || 'administrativo');
+    const daAba = S.concursos.filter(c => abaEdital === 'abertos' ? aberto(c) : !aberto(c));
+    const ab = S.concursos.filter(aberto), pa = S.concursos.filter(c => !aberto(c)).reverse();
+    const l = (abaEdital === 'abertos' ? ab : pa).filter(c => !grupoEdital || grupoDe(c) === grupoEdital);
+    const chips = `<div class="cav-chips" style="margin:0 0 20px">${GRUPOS.map(([k, n]) => `<button class="chip" aria-pressed="${grupoEdital === k}" data-c="grupoEdital" data-k="${k}">${n} <small>${daAba.filter(c => !k || grupoDe(c) === k).length}</small></button>`).join('')}</div>`;
     return `<section class="faixa amarela"><div class="pilha"><h1>Editais</h1><p>${abaEdital === 'abertos' ? 'Editais abertos e em andamento são do plano Total. No gratuito você estuda pelos editais passados — um gostinho de como é o pago.' : 'Estude de graça pelos editais passados. Editais abertos e em andamento são do plano Total.'}</p></div></section><section class="faixa"><div class="alterna" role="tablist"><button role="tab" aria-selected="${abaEdital === 'abertos'}" data-c="abaEdital" data-k="abertos">Abertos (${ab.length})</button><button role="tab" aria-selected="${abaEdital !== 'abertos'}" data-c="abaEdital" data-k="passados">Passados (${pa.length})</button></div>
-    ${abaEdital === 'abertos' && !S.eu?.total ? `<div class="aviso-plano">${ic('cadeado')}<span>Assine por ${reais(S.site.precos.mensal)} por mês para liberar os editais abertos e em andamento.</span><a class="bt forte mini" href="#planos">Ver plano</a></div>` : ''}<div class="cartoes">${l.map(edital).join('') || '<p>Nenhum edital aqui por enquanto.</p>'}</div></section>`;
+    ${abaEdital === 'abertos' && !S.eu?.total ? `<div class="aviso-plano">${ic('cadeado')}<span>Assine por ${reais(S.site.precos.mensal)} por mês para liberar os editais abertos e em andamento.</span><a class="bt forte mini" href="#planos">Ver plano</a></div>` : ''}${chips}<div class="cartoes">${l.map(edital).join('') || '<p>Nenhum edital aqui por enquanto.</p>'}</div></section>`;
   },
 
   async concurso(id) {
@@ -565,7 +570,7 @@ const cliques = {
   async abrirFavorita(b) { F = { situacao: 'marcadas' }; pos = Math.max(0, (await api('questoes', { filtros: F })).ids.indexOf(b.dataset.id)); ir('questoes'); },
   limparFiltros: () => estudar({}), situacao: b => estudar({ situacao: b.dataset.s }), abrirNumero: b => estudar({ busca: b.dataset.id }),
   treinar: b => estudar({ materia: b.dataset.m, assunto: b.dataset.s || '' }), porCarreira: b => estudar({ carreira: b.dataset.id }), limparAulas: () => { buscaAula = tipoAula = ''; abrir(); }, rolar: b => $('#a' + b.dataset.i).scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }),
-  abaEdital: b => { abaEdital = b.dataset.k; abrir(); }, novaNoticia: () => { abaAdmin = 'noticias'; editando = {}; abrir().then(() => scrollTo(0, 0)); },
+  abaEdital: b => { abaEdital = b.dataset.k; abrir(); }, grupoEdital: b => { grupoEdital = b.dataset.k; abrir(); }, novaNoticia: () => { abaAdmin = 'noticias'; editando = {}; abrir().then(() => scrollTo(0, 0)); },
   async abrirCaderno(b) { F = { caderno: b.dataset.id, nomeCaderno: b.dataset.n, ...(b.dataset.s ? { situacao: b.dataset.s } : {}) }; pos = 0; if (!b.dataset.s) { const c = await api('caderno', { id: b.dataset.id }); if (c.proxima) pos = Math.max(0, (await api('questoes', { filtros: F })).ids.indexOf(c.proxima)); } ir('questoes'); },
   novoCaderno: () => ir('novocaderno'), abrirProva: b => { const { total, ...p } = S.provas[+b.dataset.i]; estudar({ ...p, origem: 'provas' }); },
   async reiniciarCaderno(b) { if (!confirmar(b)) return; await api('editarCaderno', { id: b.dataset.id, reiniciar: true }); avisar('Desempenho zerado'); abrir(); },
