@@ -150,3 +150,22 @@ code{background:var(--fundo);padding:3px 8px;border-radius:6px;overflow-wrap:any
 .cav-card p{color:#3d3a2e;max-width:64ch}
 .cav-aviso{grid-column:1/-1;margin-bottom:0}
 @media(max-width:600px){.cav-form,.cav-chips{margin-left:0}.cav-resumo{bottom:84px;box-shadow:5px 5px 0 var(--amarelo)}.cav-topo img{width:60px;height:60px}}
+/* painel do aluno (home de quem está logado) */
+.pa-topo{background:var(--tinta);color:#fff;padding-block:clamp(22px,3.4vw,40px)}
+.pa-saudacao{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.pa-saudacao h1{font-size:clamp(26px,4vw,40px)}
+.pa-sub{color:#d5d1c4;margin-top:2px}
+.pa-selo{margin-left:auto;background:var(--amarelo);color:var(--tinta)}
+.pa-grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:16px;align-items:start}
+.pa-card{display:grid;gap:10px;align-content:start}
+.pa-card h2{font-size:20px}
+.pa-largo{grid-column:span 2}
+.pa-numero{font-size:34px;font-weight:800;letter-spacing:-.02em;line-height:1.1}
+.pa-numero .cinza{font-size:17px;font-weight:600}
+.pa-sequencia{font-weight:700}
+.pa-caveira img{border-radius:50%;flex:none}
+.pa-noticia{display:grid;gap:10px}
+.pa-titulo-fora{font-size:20px}
+.pa-card .bt,.pa-card button{justify-self:start}
+.pa-card .linha .bt,.pa-card .linha button{justify-self:auto}
+@media(max-width:700px){.pa-largo{grid-column:span 1}.pa-selo{margin-left:0}}
