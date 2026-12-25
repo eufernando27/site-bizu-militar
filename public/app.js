@@ -11,9 +11,10 @@ const D = { pix: 'M12 3l9 9-9 9-9-9zM12 8l4 4-4 4-4-4z', cartao: 'M3 6h18v12H3zM
 const ic = (n, t = 20, cheio) => `<svg width="${t}" height="${t}" viewBox="0 0 24 24" fill="${cheio ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${D[n]}"/></svg>`;
 let S = null, vez = 0;                                   // S = dados gerais do site
 let F = {}, ids = [], pos = 0, Q = null, pediu = false;  // filtros e questão aberta
+let CAV = null;  // pedido em montagem no Assistente Caveira
 let tipoAula = '', buscaAula = '', abaEdital = 'abertos', abaAdmin = 'visao', ADM = null, editando = null, PV = {}, periodo = 'mensal';
 const avisar = m => { const a = $('#aviso'); a.textContent = m; clearTimeout(avisar.t); avisar.t = setTimeout(() => a.textContent = '', 3800); };
-const recarregar = async () => { S = await api('inicio'); moldura(); };
+const recarregar = async () => { S = await api('inicio'); if (CAV && CAV.usuario !== S.eu?.id) CAV = null; moldura(); };
 const ir = r => { if (location.hash === '#' + r) abrir(); else location.hash = r; };
 const opcoes = (l, v, vazio) => `<option value="">${vazio}</option>` + l.map(o => { const [k, r] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(k)}" ${String(k) === String(v ?? '') ? 'selected' : ''}>${esc(r)}</option>`; }).join('');
 
@@ -39,14 +40,14 @@ const legenda = (c, e, t) => `<ul class="legenda">${[['v', c, c === 1 ? 'acerto'
 const linhaMateria = (m, botao = '') => `<div class="mat-rosca">${rosca(m.certas, m.erradas, m.total, 76)}<div><b>${esc(m.materia)}</b><span class="peq"><span class="cv">${n1(m.certas, 'acerto', 'acertos')}</span> · <span class="cx">${n1(m.erradas, 'erro', 'erros')}</span>${m.total > m.certas + m.erradas ? ` · ${m.total - m.certas - m.erradas} por fazer` : ''}</span></div>${botao}</div>`;
 
 /* ---------- moldura: topo, rodapé e abas do celular ---------- */
-const MENU = [['inicio', 'Início', 'casa'], ['questoes', 'Questões', 'lista'], ['aulas', 'Aulas', 'toca'], ['editais', 'Editais', 'edital'], ['noticias', 'Notícias', 'jornal'], ['planos', 'Planos', 'estrela'], ['perfil', 'Meu perfil', 'pessoa']];
+const MENU = [['inicio', 'Início', 'casa'], ['questoes', 'Questões', 'lista'], ['assistente', 'Caveira', 'estrela'], ['aulas', 'Aulas', 'toca'], ['editais', 'Editais', 'edital'], ['noticias', 'Notícias', 'jornal'], ['planos', 'Planos', 'estrela'], ['perfil', 'Meu perfil', 'pessoa']];
 const atual = k => { const r = location.hash.slice(1).split('-')[0] || 'inicio'; return ({ concurso: 'editais', noticia: 'noticias', carreira: 'aulas', aula: 'aulas', cadernos: 'perfil', caderno: 'perfil', novocaderno: 'perfil', painel: 'perfil', conta: 'perfil', provas: 'questoes', pagar: 'planos', pagarcartao: 'planos', pago: 'planos' }[r] || r) === k ? 'aria-current="page"' : ''; };
 function moldura() {
   document.title = S.site.nome;
   $('#topo').innerHTML = `<a class="marca" href="#inicio"><img src="img/logo-128.png" alt="" width="44" height="44"><span>${esc(S.site.nome)}</span></a><nav aria-label="Principal">${MENU.map(x => `<a href="#${x[0]}" ${atual(x[0])}>${x[1]}</a>`).join('')}</nav>` +
     (S.eu ? (S.eu.admin ? `<a class="bt forte mini" href="#admin" ${atual('admin')}>Admin</a>` : `${S.eu.total ? '' : '<a class="bt sol mini" href="#planos">Assinar</a>'}`) + `<a class="avatar" href="#perfil" aria-label="Meu perfil">${esc(S.eu.nome.trim()[0].toUpperCase())}</a>` : '<a class="bt liso mini" href="#entrar">Entrar</a><a class="bt forte mini criar" href="#cadastro">Criar conta</a>');
-  $('#abas').innerHTML = [...MENU.slice(0, 4), ['menu', 'Menu', 'menu']].map(x => `<a href="#${x[0]}" ${atual(x[0])}>${ic(x[2], 22)}${x[1]}</a>`).join('');
-  $('#rodape').innerHTML = `<div class="faixa"><div class="linha"><img src="img/logo-128.png" alt="" width="56" height="56"><p><b>${esc(S.site.nome)}</b><br>Vídeos e PDFs de terceiros pertencem aos seus autores. Confira sempre o edital oficial.${S.site.contato ? '<br>Contato: ' + esc(S.site.contato) : ''}</p></div><nav><a href="#questoes">Questões</a><a href="#aulas">Aulas</a><a href="#editais">Editais</a><a href="#noticias">Notícias</a><a href="#planos">Planos</a><a href="#creditos">Créditos das fotos</a></nav></div>`;
+  $('#abas').innerHTML = [...MENU.filter(x => ['inicio', 'questoes', 'aulas', 'editais'].includes(x[0])), ['menu', 'Menu', 'menu']].map(x => `<a href="#${x[0]}" ${atual(x[0])}>${ic(x[2], 22)}${x[1]}</a>`).join('');
+  $('#rodape').innerHTML = `<div class="faixa"><div class="linha"><img src="img/logo-128.png" alt="" width="56" height="56"><p><b>${esc(S.site.nome)}</b><br>Vídeos e PDFs de terceiros pertencem aos seus autores. Confira sempre o edital oficial.${S.site.contato ? '<br>Contato: ' + esc(S.site.contato) : ''}</p></div><nav><a href="#questoes">Questões</a><a href="#assistente">Assistente Caveira</a><a href="#aulas">Aulas</a><a href="#editais">Editais</a><a href="#noticias">Notícias</a><a href="#planos">Planos</a><a href="#creditos">Créditos das fotos</a></nav></div>`;
 }
 
 /* ---------- questão (usada na vitrine e no estudo) ---------- */
@@ -69,6 +70,111 @@ function resultadoHTML(q, r) {
 const comentariosHTML = q => !q.comentarios ? '<p>Carregando comentários…</p>' : `<form data-f="comentar"><label>Seu comentário<textarea id="novo-comentario" name="texto" maxlength="2000" required placeholder="Explique como chegou à resposta ou tire uma dúvida"></textarea></label><button class="forte" style="justify-self:start">Publicar</button></form><div style="margin-top:18px">${q.comentarios.map(c => `<div class="coment"><div class="meta"><b>${esc(c.nome)}</b><span>${quando(c.t)}</span></div><p>${esc(c.texto)}</p><div class="linha"><button class="liso mini" data-c="curtir" data-id="${esc(c.id)}" aria-pressed="${c.curti}">${ic('gosta', 18, c.curti)}${c.curtidas} <span class="peq">Útil</span></button>${c.meu || S.eu?.admin ? `<button class="liso mini" data-c="apagarComentario" data-id="${esc(c.id)}">Apagar</button>` : ''}</div></div>`).join('') || '<p class="cinza">Ninguém comentou ainda. Comece a conversa.</p>'}</div>`;
 const pintarQ = () => { const a = $('.questao'); if (a) a.outerHTML = questaoHTML(Q); };
 const erroQ = e => { const p = $('.questao .erro'); if (!p) return avisar(e.message); p.innerHTML = esc(e.message) + (['limite', 'plano'].includes(e.codigo) ? ' <a href="#planos">Ver o plano Total</a>' : ''); };
+
+/* ---------- Assistente Caveira: simulado montado a pedido ---------- */
+/* O aluno pede do jeito dele (botões ou texto livre) e o servidor monta o
+   simulado do banco real. Grátis: 2 usos por conta no total; Total: ilimitado.
+   O uso só é gasto ao tocar em "Gerar simulado" — montar o pedido é livre. */
+const cavNovo = () => ({ usuario: S.eu?.id, pedido: { materias: [], quantidade: 20, banca: '', nivel: 0, carreira: '' }, texto: '', recado: '', erro: '', status: null, erroStatus: '', gerando: false });
+const cavContexto = () => ({ materias: Object.keys(S.materias), bancas: S.bancas.filter(Boolean), carreiras: K.carreiras, orgaos: S.orgaos, cargos: S.cargos });
+const cavResumo = p => {
+  const car = K.carreiras.find(c => c.id === p.carreira);
+  const mats = car && p.materias.length ? `das matérias de ${car.nome}`
+    : p.materias.length === 1 ? `de ${p.materias[0]}`
+    : p.materias.length > 1 ? `de ${p.materias.length} matérias (${p.materias.slice(0, 2).join(', ')}${p.materias.length > 2 ? '…' : ''})`
+    : 'de todas as matérias';
+  return [`${p.quantidade} questões ${mats}`, p.banca && `estilo ${p.banca}`, p.nivel && `nível ${NIVEL[p.nivel].toLowerCase()}`].filter(Boolean).join(', ');
+};
+const cavContador = st => !st ? '' : st.total ? 'Ilimitado no plano Total' : `Usos grátis restantes: ${st.usosRestantes}/2`;
+const cavFala = t => `<div class="cav-msg"><img src="img/logo-128.png" alt="" width="40" height="40"><p>${t}</p></div>`;
+const cavChip = (acao, valor, rotulo, ativo) => `<button type="button" class="chip" data-c="${acao}" data-id="${esc(valor)}" aria-pressed="${!!ativo}">${rotulo}</button>`;
+const cavHistoricoHTML = st => !st?.historico?.length ? '' : `<div class="bloco"><h2>Seus simulados do Caveira</h2><p class="cinza" style="margin:6px 0 10px">Reabrir um simulado já gerado não gasta uso.</p>${st.historico.map(h => { const p = h.pedido || {}, car = K.carreiras.find(c => c.id === p.carreira);
+  return `<div class="item"><img class="cav-mini" src="img/logo-128.png" alt="" width="36" height="36"><span><b>${esc(h.titulo || 'Simulado Caveira')}</b><br><span class="peq cinza">${quando(h.criadoEm)} · ${n1(h.total, 'questão', 'questões')}${car ? ' · ' + esc(car.nome) : p.materias?.length ? ' · ' + esc(p.materias.slice(0, 2).join(', ')) + (p.materias.length > 2 ? '…' : '') : ''}${p.banca ? ' · ' + esc(p.banca) : ''}${p.nivel ? ' · ' + NIVEL[p.nivel] : ''}</span></span>${h.cadernoId ? `<button class="sol mini" data-c="abrirCaderno" data-id="${esc(h.cadernoId)}" data-n="${esc(h.titulo || 'Simulado Caveira')}">Abrir</button><a class="bt mini" href="#caderno-${esc(h.cadernoId)}">Desempenho</a>` : ''}</div>`; }).join('')}</div>`;
+const cavPaywallHTML = st => `<div class="cav-paywall"><img src="img/logo-128.png" alt="" width="72" height="72"><h2>Seus 2 simulados grátis acabaram</h2><p>Você já usou os 2 simulados do Assistente Caveira da sua conta. No plano Total ele monta quantos você quiser, sem limite — e ainda libera questões exclusivas, cadernos e questões sem limite por dia.</p><div class="linha"><a class="bt sol" href="#planos">Conhecer o plano Total</a><a class="bt cav-claro" href="#questoes">Continuar nas questões</a></div></div>${cavHistoricoHTML(st)}`;
+
+/* interpretarPedido:inicio */
+/* PONTO DE TROCA PARA IA: hoje o pedido em texto livre é interpretado por
+   regras simples (sem chamar API nenhuma). Quando o Fernando tiver a chave
+   gratuita do Gemini, é só trocar o corpo desta função por uma chamada que
+   devolva o mesmo formato — o resto da tela não muda.
+   Entrada: texto do aluno + contexto { materias, bancas, carreiras, orgaos,
+   cargos } com os nomes que existem no banco. Saída: { materias: [],
+   quantidade, banca, nivel (1-3), carreira (id), orgao, cargo }, com null
+   no que não foi reconhecido. Função pura: não lê a tela nem o estado. */
+function interpretarPedido(texto, contexto = {}) {
+  const semAcento = t => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const limpo = t => ' ' + semAcento(t).replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
+  const t = limpo(texto);
+  const materias = contexto.materias || [], bancas = contexto.bancas || [], carreiras = contexto.carreiras || [];
+  const pedido = { materias: [], quantidade: null, banca: null, nivel: null, carreira: null, orgao: null, cargo: null };
+  if (!t.trim()) return pedido;
+  const tem = (base, ...termos) => termos.some(x => base.includes(' ' + x + ' '));
+
+  // carreira/concurso (antes das matérias: "polícia penal" é carreira)
+  const regrasCarreira = [
+    ['prf', ['prf', 'policia rodoviaria', 'rodoviaria federal']],
+    ['bombeiros', ['bombeiros', 'bombeiro', 'cbm', 'corpo de bombeiros']],
+    ['policiapenal', ['policia penal', 'policial penal', 'agente penitenciario']],
+    ['civil', ['policia civil', 'investigador', 'escrivao', 'delegado']],
+    ['guarda', ['guarda municipal', 'guarda civil', 'gcm']],
+    ['exercito', ['exercito', 'esa', 'espcex']],
+    ['marinha', ['marinha', 'fuzileiro naval', 'fuzileiros navais']],
+    ['pm', ['policia militar']],
+  ];
+  for (const [id, termos] of regrasCarreira) if (tem(t, ...termos) && carreiras.some(c => c.id === id)) { pedido.carreira = id; break; }
+  if (!pedido.carreira && / pm[a-z]{0,2} /.test(t) && carreiras.some(c => c.id === 'pm')) pedido.carreira = 'pm';
+
+  // matérias: apelidos comuns; compostos viram um termo só para "penal
+  // militar"/"processo penal" não contarem também como Direito Penal
+  const tm = t.replace(/ policia penal | policial penal /g, ' policia_penal ')
+    .replace(/ penal militar /g, ' penal_militar ')
+    .replace(/ processual penal | processo penal /g, ' processual_penal ');
+  const sinonimos = [
+    ['Direito Penal Militar', ['penal_militar']],
+    ['Direito Processual Penal', ['processual_penal']],
+    ['Língua Portuguesa', ['portugues', 'lingua portuguesa', 'gramatica']],
+    ['Raciocínio Lógico e Matemática', ['raciocinio logico', 'matematica', 'rlm', 'logica']],
+    ['Legislação de Trânsito (CTB)', ['transito', 'ctb', 'codigo de transito']],
+    ['Direito Constitucional', ['constitucional']],
+    ['Direito Administrativo', ['administrativo']],
+    ['Direitos Humanos', ['direitos humanos']],
+    ['Legislação Especial', ['legislacao especial', 'leis especiais', 'legislacao extravagante']],
+    ['Informática', ['informatica', 'computacao']],
+    ['História do Brasil', ['historia']],
+    ['Geografia do Brasil', ['geografia']],
+    ['Direito Penal', ['penal', 'codigo penal']],
+  ];
+  for (const [m, termos] of sinonimos) if (materias.includes(m) && tem(tm, ...termos)) pedido.materias.push(m);
+  for (const m of materias) if (!pedido.materias.includes(m) && t.includes(limpo(m))) pedido.materias.push(m);
+  const car = carreiras.find(c => c.id === pedido.carreira);
+  if (car && !pedido.materias.length) pedido.materias = car.materias.filter(m => materias.includes(m));
+
+  // banca/estilo (nome do banco ou apelido conhecido)
+  for (const b of bancas) if (b && t.includes(limpo(b))) { pedido.banca = b; break; }
+  if (!pedido.banca) for (const [apelido, b] of Object.entries({ cespe: 'Cebraspe', aocp: 'Instituto AOCP' }))
+    if (bancas.includes(b) && tem(t, apelido)) { pedido.banca = b; break; }
+
+  // quantidade: número perto de "questões", depois de "quero/com/de", por
+  // extenso, ou o primeiro número que não pareça ano; sempre entre 5 e 60
+  const porExtenso = { cinco: 5, dez: 10, quinze: 15, vinte: 20, trinta: 30, quarenta: 40, cinquenta: 50, sessenta: 60 };
+  const achado = t.match(/ (\d{1,4}) (?:questoes|perguntas|itens) /)
+    || t.match(/ (?:quero|com|de|simulado|monta|fazer|faca|gera|gerar) (\d{1,4}) /)
+    || [...t.matchAll(/ (\d{1,4}) /g)].find(m => +m[1] < 1900 || +m[1] > 2100);
+  if (achado) pedido.quantidade = +achado[1];
+  else for (const [palavra, n] of Object.entries(porExtenso)) if (tem(t, palavra)) { pedido.quantidade = n; break; }
+  if (pedido.quantidade != null) pedido.quantidade = Math.min(60, Math.max(5, pedido.quantidade));
+
+  // dificuldade
+  if (tem(t, 'facil', 'faceis', 'basico', 'basica')) pedido.nivel = 1;
+  else if (tem(t, 'dificil', 'dificeis', 'avancado', 'avancada')) pedido.nivel = 3;
+  else if (tem(t, 'media', 'medio', 'intermediario', 'intermediaria')) pedido.nivel = 2;
+
+  // órgão/cargo, se existirem no banco
+  for (const o of contexto.orgaos || []) if (o && limpo(o).trim().length > 2 && t.includes(limpo(o))) { pedido.orgao = o; break; }
+  for (const c of contexto.cargos || []) if (c && limpo(c).trim().length > 2 && t.includes(limpo(c))) { pedido.cargo = c; break; }
+  return pedido;
+}
+/* interpretarPedido:fim */
 
 /* ---------- telas ---------- */
 const aberto = c => c.fim >= hoje();
@@ -96,6 +202,7 @@ const telas = {
     Q = S.vitrine ? { ...await api('questao', { id: S.vitrine }), vitrine: true } : null;
     return `<section class="faixa amarela abre"><div><h1>${S.eu ? `Bora continuar, ${esc(S.eu.nome.split(' ')[0])}?` : 'Estude de graça para vestir a farda'}</h1><p>${S.total} questões comentadas, videoaulas e PDFs para polícias, bombeiros e Forças Armadas.</p><div class="linha">${S.eu ? '<a class="bt forte" href="#questoes">Resolver questões</a><a class="bt" href="#perfil">Meus cursos</a>' : '<a class="bt forte" href="#cadastro">Criar conta grátis</a><a class="bt" href="#questoes">Ver questões</a>'}</div></div>${Q ? `<div class="caixa">${questaoHTML(Q)}</div>` : ''}</section>
     <section class="faixa"><div class="cabeca"><h2>Qual é a sua carreira?</h2></div><div class="fotos carreiras">${K.carreiras.map(cartaoCarreira).join('')}</div></section>
+    <section class="faixa amarela"><div class="cav-card"><img src="img/logo-128.png" alt="" width="84" height="84"><div class="pilha" style="gap:6px"><h2>Assistente Caveira</h2><p class="cinza">Peça o simulado do seu jeito — "20 de português estilo Vunesp difícil" — e ele monta com questões reais do banco, com gabarito comentado. ${S.eu?.total ? 'No seu plano Total, é ilimitado.' : 'Grátis: 2 simulados por conta. No plano Total, ilimitado.'}</p></div><a class="bt forte" href="#assistente">Montar meu simulado</a></div></section>
     <section class="faixa clara"><div class="cabeca"><h2>Editais abertos</h2><a href="#editais">Ver todos</a></div><div class="cartoes quatro">${S.concursos.filter(aberto).slice(0, 4).map(edital).join('') || '<p>Nenhum edital aberto agora.</p>'}</div></section>
     <section class="faixa"><div class="cabeca"><h2>Aulas por matéria</h2><a href="#aulas">Ver todas</a></div><div class="fotos">${materiasTodas().slice(0, 8).map(cartaoMateria).join('')}</div></section>
     ${S.noticias.length ? `<section class="faixa clara"><div class="cabeca"><h2>Notícias</h2><a href="#noticias">Ver todas</a></div><div class="cartoes">${S.noticias.slice(0, 3).map(cartaoNoticia).join('')}</div></section>` : ''}
@@ -103,10 +210,10 @@ const telas = {
   },
 
   async questoes() {
-    const car = K.carreiras.find(c => c.id === F.carreira), { carreira, ...f } = F; ids = (await api('questoes', { filtros: { ...f, materias: car?.materias } })).ids; pos = Math.min(pos, Math.max(0, ids.length - 1));
+    const car = K.carreiras.find(c => c.id === F.carreira), { carreira, simuladoIds, nomeCaderno, avisoSimulado, ...f } = F; ids = simuladoIds?.length ? simuladoIds : (await api('questoes', { filtros: { ...f, materias: car?.materias } })).ids; pos = Math.min(pos, Math.max(0, ids.length - 1));
     const m = S.materias[F.materia], ativos = Object.values(F).filter(Boolean).length;
     setTimeout(abrirQuestao);
-    return `<section class="faixa estudo"><div class="titulo cabeca"><h1>${F.caderno ? esc(F.nomeCaderno || 'Caderno') : 'Questões'}</h1>${F.caderno ? `<a class="bt" href="#caderno-${esc(F.caderno)}">Ver desempenho</a>` : S.provas.length ? '<a class="bt" href="#provas">Provas anteriores</a>' : ''}</div>${F.caderno ? `<aside class="filtros"><form data-f="filtrar"><label>Mostrar<select id="cad-situacao" data-m="situacaoCaderno">${opcoes([['novas', 'Por fazer'], ['erradas', 'Que errei'], ['certas', 'Que acertei']], F.situacao, 'Todas')}</select></label></form><button class="liso" data-c="limparFiltros">Sair do caderno</button></aside>` : ''}<details class="filtros" ${F.caderno ? 'hidden' : ''} ${innerWidth > 860 ? 'open' : ''}><summary>${ic('filtro')}Filtros${ativos ? ` (${ativos})` : ''}</summary>
+    return `<section class="faixa estudo"><div class="titulo cabeca"><h1>${F.caderno || F.simuladoIds ? esc(F.nomeCaderno || 'Caderno') : 'Questões'}</h1><div class="linha">${F.caderno ? `<a class="bt" href="#caderno-${esc(F.caderno)}">Ver desempenho</a>` : `<a class="bt sol" href="#assistente"><img src="img/logo-128.png" alt="" width="22" height="22">Assistente Caveira</a>${S.provas.length ? '<a class="bt" href="#provas">Provas anteriores</a>' : ''}`}</div></div>${F.avisoSimulado ? `<div class="aviso-plano cav-aviso">${ic('relogio')}<span>${esc(F.avisoSimulado)}</span></div>` : ''}${F.caderno ? `<aside class="filtros"><form data-f="filtrar"><label>Mostrar<select id="cad-situacao" data-m="situacaoCaderno">${opcoes([['novas', 'Por fazer'], ['erradas', 'Que errei'], ['certas', 'Que acertei']], F.situacao, 'Todas')}</select></label></form><button class="liso" data-c="limparFiltros">Sair do caderno</button></aside>` : ''}<details class="filtros" ${F.caderno ? 'hidden' : ''} ${innerWidth > 860 ? 'open' : ''}><summary>${ic('filtro')}Filtros${ativos ? ` (${ativos})` : ''}</summary>
       <form data-f="filtrar" id="filtros">
       <label>Buscar<input id="f-busca" name="busca" type="search" value="${esc(F.busca)}" placeholder="Palavra ou número"></label>
       <label>Carreira<select id="f-carreira" name="carreira">${opcoes(K.carreiras.map(c => [c.id, c.nome]), F.carreira, 'Todas')}</select></label>
@@ -173,14 +280,49 @@ const telas = {
     const n = await api('noticia', { id }), img = n.imagem ? `<img src="${esc(n.imagem)}" alt="">` : foto(n.foto);
     return `<article class="faixa artigo"><a href="#noticias">Todas as notícias</a><h1>${esc(n.titulo)}</h1><p class="cinza">${quando(n.t)}</p>${img}${n.texto.split(/\n{2,}/).map(p => { const [a, ...r] = p.split('\n'); return a.startsWith('## ') ? `<h2>${esc(a.slice(3))}</h2>${r.length ? `<p>${esc(r.join('\n'))}</p>` : ''}` : `<p>${esc(p)}</p>`; }).join('')}${n.fonte ? `<a href="${esc(n.fonte)}" target="_blank" rel="noopener">Ver a fonte</a>` : ''}</article>`;
   },
-  menu() { const l = [['perfil', 'Meu perfil e cursos', 'pessoa'], ['perfil-favoritas', 'Questões favoritas', 'marca'], ['cadernos', 'Meus cadernos', 'lista'], ['painel', 'Meu desempenho', 'painel'], ['noticias', 'Notícias', 'jornal'], ['planos', 'Planos', 'estrela'], ...(S.eu ? [] : [['entrar', 'Entrar ou criar conta', 'pessoa']])]; if (S.eu?.admin) l.unshift(['admin', 'Administração', 'cadeado']);
+  menu() { const l = [['assistente', 'Assistente Caveira', 'estrela'], ['perfil', 'Meu perfil e cursos', 'pessoa'], ['perfil-favoritas', 'Questões favoritas', 'marca'], ['cadernos', 'Meus cadernos', 'lista'], ['painel', 'Meu desempenho', 'painel'], ['noticias', 'Notícias', 'jornal'], ['planos', 'Planos', 'estrela'], ...(S.eu ? [] : [['entrar', 'Entrar ou criar conta', 'pessoa']])]; if (S.eu?.admin) l.unshift(['admin', 'Administração', 'cadeado']);
     return `<section class="faixa"><h1>Menu</h1><div style="margin-top:14px">${l.map(x => `<a class="item grande" href="#${x[0]}">${ic(x[2], 24)}<b>${x[1]}</b>${ic('depois')}</a>`).join('')}</div></section>`; },
   creditos() { return `<section class="faixa artigo"><h1>Créditos das fotos</h1><p>Fotos do Wikimedia Commons, recortadas para o site.</p>${K.creditos.map(c => `<div class="item"><b>${c[0]}</b><span>${c[1]}</span><span class="cinza peq">${c[2]}</span></div>`).join('')}</section>`; },
 
+  async assistente() {
+    const cabeca = `<div class="cav-topo"><img src="img/logo-128.png" alt="" width="76" height="76"><div class="pilha" style="gap:6px"><h1>Assistente Caveira</h1><p class="cinza">Peça o simulado do seu jeito — matéria, quantidade, banca e dificuldade — e eu monto com questões reais do banco, com gabarito comentado ao responder.</p></div></div>`;
+    if (!S.eu) return `<section class="faixa cav">${cabeca}<div class="vazio" style="margin-top:24px"><h2>Entre para montar seu simulado</h2><p class="cinza">Com a conta grátis você ganha <b>2 simulados do Caveira</b> para usar quando quiser. No plano Total, é ilimitado.</p><div class="linha"><a class="bt sol" href="#cadastro">Criar conta grátis</a><a class="bt" href="#entrar">Já tenho conta</a></div></div></section>`;
+    if (!CAV || CAV.usuario !== S.eu.id) CAV = cavNovo();
+    if (!CAV.status && !CAV.erroStatus) {
+      try { CAV.status = await api('assistenteStatus'); }
+      catch (e) { if (e.codigo === 'entrar') return precisaEntrar('Entre para usar o Assistente Caveira'); CAV.erroStatus = e.message; }
+    }
+    const st = CAV.status, p = CAV.pedido, acabou = st && !st.total && st.usosRestantes <= 0;
+    if (CAV.erroStatus) return `<section class="faixa cav">${cabeca}<div class="vazio" style="margin-top:24px"><h2>O Caveira não respondeu</h2><p class="cinza">${esc(CAV.erroStatus)}</p><button class="sol" data-c="cavTentar">Tentar de novo</button></div></section>`;
+    if (acabou) return `<section class="faixa cav">${cabeca}<p class="cav-contador">${cavContador(st)}</p>${cavPaywallHTML(st)}</section>`;
+    const bancas = [...new Set([...K.bancas, ...S.bancas])].filter(b => S.bancas.includes(b));
+    return `<section class="faixa cav">${cabeca}
+    <p class="cav-contador">${cavContador(st)}${st?.total ? '' : ' · o uso só é gasto ao gerar'}</p>
+    <div class="cav-chat">
+      ${cavFala(`Fala, ${esc(S.eu.nome.split(' ')[0])}! Escreve o simulado do seu jeito ou toca nas opções. Montar o pedido não gasta uso — só o botão <b>Gerar simulado</b>, lá embaixo.`)}
+      <form data-f="cavTexto" class="cav-form"><label class="cav-rotulo" for="cav-texto">Pedir escrevendo</label><div class="cav-linha"><input id="cav-texto" name="texto" maxlength="300" value="${esc(CAV.texto)}" placeholder="Ex.: quero 20 de português estilo Vunesp difícil"><button class="forte">Interpretar</button></div></form>
+      ${CAV.recado ? cavFala(esc(CAV.recado)) : ''}
+      ${cavFala('É para alguma carreira? <span class="cinza">(opcional — já marca as matérias dela)</span>')}
+      <div class="cav-chips">${K.carreiras.map(c => cavChip('cavCarreira', c.id, esc(c.nome), p.carreira === c.id)).join('')}</div>
+      ${cavFala('Quais matérias? <span class="cinza">Pode marcar várias — ou nenhuma, para vir de todas.</span>')}
+      <div class="cav-chips">${Object.keys(S.materias).map(m => cavChip('cavMateria', m, `${esc(m)} <small>${S.materias[m].questoes}</small>`, p.materias.includes(m))).join('')}</div>
+      ${cavFala('Quantas questões?')}
+      <div class="cav-chips">${[10, 20, 30, 50].map(n => cavChip('cavQtd', n, n, p.quantidade === n)).join('')}</div>
+      ${cavFala('Alguma banca ou estilo de prova?')}
+      <div class="cav-chips">${cavChip('cavBanca', '', 'Tanto faz', !p.banca)}${bancas.map(b => cavChip('cavBanca', b, esc(b), p.banca === b)).join('')}</div>
+      ${cavFala('E a dificuldade?')}
+      <div class="cav-chips">${cavChip('cavNivel', 0, 'Tanto faz', !p.nivel)}${[1, 2, 3].map(n => cavChip('cavNivel', n, NIVEL[n], p.nivel === n)).join('')}</div>
+    </div>
+    <div class="caixa cav-resumo"><div class="pilha" style="gap:4px"><b>Seu simulado: ${esc(cavResumo(p))}</b><span class="peq cinza">${st?.total ? 'Ilimitado no plano Total. ' : `Ao gerar, você usa 1 dos seus ${st.usosRestantes} usos grátis restantes. `}As questões vêm do banco real, preferindo as que você ainda não respondeu${st?.total ? ', incluindo as exclusivas do Total' : ''}. Se faltar questão com esses filtros, completo relaxando e te aviso. A cota diária de respostas do plano grátis continua valendo ao responder.</span></div>
+    ${CAV.erro ? `<p class="erro" role="alert">${esc(CAV.erro)}</p>` : ''}
+    <div class="linha"><button class="sol cav-gerar" data-c="cavGerar" ${CAV.gerando ? 'disabled' : ''}><img src="img/logo-128.png" alt="" width="24" height="24">${CAV.gerando ? 'Montando…' : 'Gerar simulado'}</button><button class="liso" data-c="cavLimpar">Limpar pedido</button></div></div>
+    ${cavHistoricoHTML(st)}</section>`;
+  },
+
   planos() {
     const p = S.site.precos, s = S.site, li = (t, ok = 1) => `<li class="${ok ? '' : 'cinza'}">${ic(ok ? 'certo' : 'x')}<span>${t}</span></li>`;
-    return `<section class="faixa"><div class="pilha" style="margin-bottom:26px"><h1>Planos</h1><p class="cinza">Estude de graça e assine quando for encarar um edital aberto.</p></div><div class="planos"><div class="caixa"><h2>Grátis</h2><p class="preco">R$ 0</p><ul>${li(`${s.limiteDiario} questões por dia`)}${li('Todas as videoaulas e PDFs gratuitos')}${li('Cursos dos editais passados')}${li('Comentários e estatísticas')}${s.cadernosGratis > 0 ? li(n1(s.cadernosGratis, 'caderno de questões', 'cadernos de questões')) : ''}${li('Cursos com edital aberto', 0)}${li('Questões exclusivas', 0)}${s.cadernosGratis > 0 ? '' : li('Criar cadernos', 0)}</ul>${S.eu ? `<span class="cinza">${S.eu.total ? 'Incluído no seu plano' : 'Seu plano atual'}</span>` : '<a class="bt" href="#cadastro">Criar conta grátis</a>'}</div>
-    <div class="caixa amarela"><h2>Total</h2><div><p class="preco">${reais(p.mensal)}</p><p>por mês${p.anual > 0 ? `, ou ${reais(p.anual)} por ano` : ''}</p></div><ul>${li('Todos os cursos com edital aberto')}${li('Questões sem limite diário')}${li('Questões exclusivas')}${li('Cadernos com filtro por banca, ano, órgão, cargo e matéria')}${li('Desempenho de cada caderno por matéria')}${li('Tudo do plano grátis')}</ul>${S.eu?.renova ? `<b>${S.eu.renova.situacao === 'ativa' ? 'Ativo, com renovação automática' : 'Renovação pausada'}</b><a class="bt" href="#conta">Ver minha conta</a>` : S.eu?.total && !S.eu.validade ? '<b>Ativo na sua conta</b>' : `${S.eu?.total ? `<b>Ativo até ${quando(S.eu.validade)}</b>` : ''}<div class="linha"><button class="forte" data-c="irPagar" data-p="mensal">${S.eu?.total ? 'Renovar' : 'Assinar'}</button>${p.anual > 0 ? `<button data-c="irPagar" data-p="anual">${S.eu?.total ? 'Renovar por um ano' : 'Assinar anual'}</button>` : ''}</div>`}</div></div>
+    return `<section class="faixa"><div class="pilha" style="margin-bottom:26px"><h1>Planos</h1><p class="cinza">Estude de graça e assine quando for encarar um edital aberto.</p></div><div class="planos"><div class="caixa"><h2>Grátis</h2><p class="preco">R$ 0</p><ul>${li(`${s.limiteDiario} questões por dia`)}${li('Todas as videoaulas e PDFs gratuitos')}${li('Cursos dos editais passados')}${li('Comentários e estatísticas')}${li('2 simulados do Assistente Caveira')}${s.cadernosGratis > 0 ? li(n1(s.cadernosGratis, 'caderno de questões', 'cadernos de questões')) : ''}${li('Cursos com edital aberto', 0)}${li('Questões exclusivas', 0)}${s.cadernosGratis > 0 ? '' : li('Criar cadernos', 0)}</ul>${S.eu ? `<span class="cinza">${S.eu.total ? 'Incluído no seu plano' : 'Seu plano atual'}</span>` : '<a class="bt" href="#cadastro">Criar conta grátis</a>'}</div>
+    <div class="caixa amarela"><h2>Total</h2><div><p class="preco">${reais(p.mensal)}</p><p>por mês${p.anual > 0 ? `, ou ${reais(p.anual)} por ano` : ''}</p></div><ul>${li('Todos os cursos com edital aberto')}${li('Questões sem limite diário')}${li('Questões exclusivas')}${li('Assistente Caveira ilimitado')}${li('Cadernos com filtro por banca, ano, órgão, cargo e matéria')}${li('Desempenho de cada caderno por matéria')}${li('Tudo do plano grátis')}</ul>${S.eu?.renova ? `<b>${S.eu.renova.situacao === 'ativa' ? 'Ativo, com renovação automática' : 'Renovação pausada'}</b><a class="bt" href="#conta">Ver minha conta</a>` : S.eu?.total && !S.eu.validade ? '<b>Ativo na sua conta</b>' : `${S.eu?.total ? `<b>Ativo até ${quando(S.eu.validade)}</b>` : ''}<div class="linha"><button class="forte" data-c="irPagar" data-p="mensal">${S.eu?.total ? 'Renovar' : 'Assinar'}</button>${p.anual > 0 ? `<button data-c="irPagar" data-p="anual">${S.eu?.total ? 'Renovar por um ano' : 'Assinar anual'}</button>` : ''}</div>`}</div></div>
     <div class="bloco"><h2>Como funciona</h2><div class="dupla" style="margin-top:16px">${S.pagamento.ativo ? '<div><h3>Pix</h3><p class="cinza">Cada pagamento libera 30 dias. Não renova sozinho: quando acabar, você paga de novo se quiser.</p></div><div><h3>Cartão</h3><p class="cinza">No crédito, você pode ligar a renovação automática e cancelar quando quiser. Também dá para pagar um mês só, no crédito ou no débito aceito pelo Mercado Pago.</p></div>' : `<div><h3>Como pago?</h3><p class="cinza">Toque em Assinar e pague pela opção que aparecer. O acesso é liberado depois que o pagamento é conferido.</p></div><div><h3>Renova sozinho?</h3><p class="cinza">Não. Cada pagamento libera 30 dias${p.anual > 0 ? ' no plano mensal ou 365 no anual' : ''}. Para continuar, é só assinar de novo.</p></div>`}</div></div></section>`;
   },
 
@@ -378,7 +520,7 @@ async function abrir() {
 async function abrirQuestao() {
   if (!ids.length || !$('#palco')) return; const id = ids[pos];
   try { const q = await api('questao', { id }); if (ids[pos] !== id || !$('#palco')) return; Q = { ...q, riscos: new Set() }; } catch (e) { return avisar(e.message); }
-  $('#palco').innerHTML = `<div class="navq"><button data-c="anterior" aria-label="Questão anterior" ${pos ? '' : 'disabled'}>${ic('antes')}</button><span><b>${pos + 1}</b> de ${ids.length}</span><div class="linha">${S.eu ? `<button class="liso" data-c="marcar" aria-pressed="${Q.marcada}" aria-label="Favoritar questão">${ic('marca', 22, Q.marcada)}<span class="so-largo">Favoritar</span></button>` : ''}<button class="forte" data-c="proxima" ${pos < ids.length - 1 ? '' : 'disabled'}>Próxima${ic('depois')}</button></div></div><div class="caixa">${questaoHTML(Q)}</div>`;
+  $('#palco').innerHTML = `<div class="navq"><button data-c="anterior" aria-label="Questão anterior" ${pos ? '' : 'disabled'}>${ic('antes')}</button><span><b>${pos + 1}</b> de ${ids.length}</span><div class="linha">${S.eu ? `<button class="liso" data-c="marcar" aria-pressed="${Q.marcada}" aria-label="Favoritar questão">${ic('marca', 22, Q.marcada)}<span class="so-largo">Favoritar</span></button>` : ''}${pos < ids.length - 1 ? `<button class="forte" data-c="proxima">Próxima${ic('depois')}</button>` : F.caderno ? `<a class="bt sol" href="#caderno-${esc(F.caderno)}">Ver desempenho</a>` : `<a class="bt sol" href="#painel">Ver desempenho</a>`}</div></div><div class="caixa">${questaoHTML(Q)}</div>`;
 }
 const passo = d => { const p = pos + d; if (p < 0 || p >= ids.length) return; pos = p; abrirQuestao(); scrollTo({ top: 0 }); };
 const estudar = f => { F = f; pos = 0; ir('questoes'); };
@@ -426,6 +568,37 @@ zoom: b => { leitor.zoom = Math.min(3, Math.max(1, leitor.zoom + +b.dataset.z));
   async reenviarConfirmacao(b) { b.disabled = true; try { await api('reenviarConfirmacao', { email: b.dataset.email }); avisar('Link reenviado. Confira seu e-mail (e a caixa de spam).'); } finally { b.disabled = false; } },
   async excluirConta(b) { if (!confirmar(b)) return; await api('excluirConta'); await recarregar(); avisar('Conta excluída'); ir('inicio'); },
   async previaEntrar(b) { window.PREVIA.entrar(b.dataset.u); F = {}; editando = null; abaAdmin = 'visao'; await recarregar(); ir(S.eu.admin ? 'admin' : 'perfil'); },
+  // Assistente Caveira: montar o pedido é livre; só cavGerar gasta uso
+  cavTentar() { if (CAV) { CAV.status = null; CAV.erroStatus = ''; } abrir(); },
+  cavCarreira(b) { const id = b.dataset.id; if (CAV.pedido.carreira === id) { CAV.pedido.carreira = ''; CAV.pedido.materias = []; } else { CAV.pedido.carreira = id; CAV.pedido.materias = (K.carreiras.find(c => c.id === id)?.materias || []).filter(m => S.materias[m]); } CAV.recado = ''; abrir(); },
+  cavMateria(b) { const m = b.dataset.id, l = CAV.pedido.materias; CAV.pedido.materias = l.includes(m) ? l.filter(x => x !== m) : [...l, m]; CAV.pedido.carreira = ''; abrir(); },
+  cavQtd: b => { CAV.pedido.quantidade = +b.dataset.id; abrir(); },
+  cavBanca: b => { CAV.pedido.banca = b.dataset.id; abrir(); },
+  cavNivel: b => { CAV.pedido.nivel = +b.dataset.id; abrir(); },
+  cavLimpar() { CAV.pedido = cavNovo().pedido; CAV.texto = ''; CAV.recado = ''; CAV.erro = ''; abrir(); },
+  async cavGerar(b) {
+    if (!CAV || CAV.gerando) return;
+    CAV.gerando = true; CAV.erro = ''; b.disabled = true; b.textContent = 'Montando seu simulado…';
+    try {
+      const p = CAV.pedido;
+      const r = await api('assistenteGerar', { pedido: { materias: p.materias, quantidade: p.quantidade, banca: p.banca || null, nivel: p.nivel || null, carreira: p.carreira || null, texto: CAV.texto || null } });
+      if (CAV.status) {
+        CAV.status.usosRestantes = r.usosRestantes;
+        CAV.status.historico = [{ id: r.simuladoId, pedido: r.pedidoEfetivo, total: r.total, cadernoId: r.cadernoId, titulo: r.titulo, criadoEm: Date.now() }, ...(CAV.status.historico || [])];
+      }
+      F = { ...(r.cadernoId ? { caderno: r.cadernoId } : { simuladoIds: r.ids }), nomeCaderno: r.titulo || 'Simulado Caveira', ...(r.aviso ? { avisoSimulado: r.aviso } : {}) };
+      pos = 0;
+      avisar(r.aviso || `Simulado pronto: ${n1(r.total, 'questão', 'questões')}. Bons estudos!`);
+      ir('questoes');
+    } catch (e) {
+      if (e.codigo === 'plano' && CAV.status) CAV.status.usosRestantes = 0; // mostra o paywall
+      if (e.codigo === 'entrar') { CAV.gerando = false; return ir('cadastro'); }
+      CAV.erro = e.message;
+    } finally {
+      CAV.gerando = false;
+      if (location.hash === '#assistente') abrir();
+    }
+  },
   // administração
   usarFonte: b => { const f = window.FONTES[+b.dataset.i]; PV = { ...f }; abrir().then(() => { scrollTo(0, 0); if (f.pagina) avisar(f.dica); }); },
   descartarProva: () => { PV = { ...PV, qs: null }; abrir(); },
@@ -441,6 +614,18 @@ zoom: b => { leitor.zoom = Math.min(3, Math.max(1, leitor.zoom + +b.dataset.z));
 };
 const depoisDeEntrar = async () => { F = {}; await recarregar(); const para = depoisDeEntrar.para; depoisDeEntrar.para = ''; ir(para || (S.eu.admin ? 'admin' : 'perfil')); };
 const envios = {
+  cavTexto: async d => {
+    if (!CAV) CAV = cavNovo();
+    CAV.texto = (d.texto || '').trim();
+    const r = interpretarPedido(CAV.texto, cavContexto());
+    if (!r.materias.length && !r.quantidade && !r.banca && !r.nivel && !r.carreira) {
+      CAV.recado = 'Não entendi esse pedido. Tenta assim: "20 de português estilo Vunesp difícil", "simulado da PM" — ou toca nas opções aqui embaixo.';
+    } else {
+      CAV.pedido = { materias: r.materias, quantidade: r.quantidade || CAV.pedido.quantidade, banca: r.banca || '', nivel: r.nivel || 0, carreira: r.carreira || '' };
+      CAV.recado = `Entendi: ${cavResumo(CAV.pedido)}. Confere nas opções e, quando estiver do seu jeito, toca em Gerar simulado.`;
+    }
+    CAV.erro = ''; abrir();
+  },
   filtrar: () => {}, buscarAula: d => { buscaAula = d.busca.trim(); abrir(); },
   entrar: async (d, f) => {
     try { await api('entrar', d); } catch (e) {
@@ -518,7 +703,7 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'Enter' && !e.target.closest('button:not(.alt),a')) { if (Q?.escolha != null && !Q.resposta) { e.preventDefault(); cliques.responder(); } }
   else if (e.key.length === 1) { const i = (Q?.tipo === 'CE' ? 'CE' : LETRAS).indexOf(e.key.toUpperCase()); $(`[data-c=escolher][data-i="${i}"]:not(:disabled)`)?.click(); }
 });
-addEventListener('hashchange', () => { editando = null; abrir().then(() => scrollTo(0, 0)); });
+addEventListener('hashchange', () => { editando = null; if (location.hash === '#assistente' && CAV) { CAV.status = null; CAV.erroStatus = ''; } abrir().then(() => scrollTo(0, 0)); });
 // volta do Google / do link de confirmação: espera a sessão assentar (api.js
 // limpa o hash e deixa destino+aviso), carrega já logado e cai na tela certa
 (async () => {

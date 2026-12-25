@@ -52,11 +52,21 @@ const erroRede = () => new Error('Sem conexão. Confira a internet e tente de no
 function erroRpc(error) {
   if (semConexao(error)) return erroRede();
   const codigo = ['plano', 'limite', 'entrar'].includes(error.hint) ? error.hint : undefined;
-  return Object.assign(new Error(error.message || 'Algo deu errado. Tente de novo.'), { codigo });
+  // PGRST202: função ainda não criada no banco (migration não rodada)
+  const mensagem = error.code === 'PGRST202' ? 'Este recurso ainda não foi ligado no servidor. Tente de novo em alguns minutos.' : error.message;
+  return Object.assign(new Error(mensagem || 'Algo deu errado. Tente de novo.'), { codigo });
 }
 async function rpc(acao, corpo) {
   let r;
   try { r = await cliente().rpc('api', { acao, corpo }); }
+  catch (e) { throw semConexao(e) ? erroRede() : e; }
+  if (r.error) throw erroRpc(r.error);
+  return r.data ?? {};
+}
+// RPC própria (fora da função api gigante), mesmo formato de erro
+async function rpcNome(nome, args) {
+  let r;
+  try { r = await cliente().rpc(nome, args); }
   catch (e) { throw semConexao(e) ? erroRede() : e; }
   if (r.error) throw erroRpc(r.error);
   return r.data ?? {};
@@ -156,6 +166,9 @@ async function api(acao, corpo = {}) {
       return r;
     }
     if (PAGAMENTO.includes(acao)) return invocar('pagamentos', { acao, ...corpo });
+    // Assistente Caveira: RPCs separadas no banco (migration-assistente-caveira.sql)
+    if (acao === 'assistenteStatus') return rpcNome('assistente_status', {});
+    if (acao === 'assistenteGerar') return rpcNome('assistente_gerar', { pedido: corpo.pedido || {} });
     return rpc(acao, corpo);
   } catch (e) {
     if (e instanceof Error) throw e;
