@@ -169,3 +169,5 @@ code{background:var(--fundo);padding:3px 8px;border-radius:6px;overflow-wrap:any
 .pa-card .bt,.pa-card button{justify-self:start}
 .pa-card .linha .bt,.pa-card .linha button{justify-self:auto}
 @media(max-width:700px){.pa-largo{grid-column:span 1}.pa-selo{margin-left:0}}
+
+.remover-curso{color:var(--errado)}.remover-curso:hover{background:var(--errado-claro)}

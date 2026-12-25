@@ -110,7 +110,8 @@
         + '<div class="pista"><i class="am" style="width:' + pc(c.feitas + (c.vistas || 0), c.questoes + (c.aulas || 0)) + '%"></i></div>'
         + '<div class="linha">'
         + (c.proxima ? '<button class="sol" data-c="treinar" data-m="' + esc(c.proxima) + '">Continuar agora</button>' : '')
-        + '<a class="bt" href="#concurso-' + esc(c.id) + '">Abrir curso</a></div>';
+        + '<a class="bt" href="#concurso-' + esc(c.id) + '">Abrir curso</a>'
+        + '<button class="liso mini remover-curso" data-c="removerCurso" data-painel="1" data-id="' + esc(c.id) + '" data-nome="' + esc(c.nome) + '" aria-label="Remover ' + esc(c.nome) + ' dos meus cursos">' + ic('lixo', 16) + 'Remover</button></div>';
     } else if (cont && cont.tipo === 'caderno') {
       var cad = cont.caderno, feitasCad = cad.certas + cad.erradas;
       h += '<p><b>' + esc(cad.nome) + '</b></p>'
