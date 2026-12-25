@@ -166,6 +166,9 @@ async function api(acao, corpo = {}) {
       return r;
     }
     if (PAGAMENTO.includes(acao)) return invocar('pagamentos', { acao, ...corpo });
+    // Foto de perfil: grava/limpa perfis.foto (migration-foto-perfil.sql);
+    // o arquivo em si sobe direto ao Storage em foto-perfil.js
+    if (acao === 'atualizarFoto') return rpcNome('atualizar_foto', { p_foto: corpo.foto ?? null });
     // Assistente Caveira: RPCs separadas no banco (migration-assistente-caveira.sql)
     if (acao === 'assistenteStatus') return rpcNome('assistente_status', {});
     if (acao === 'assistenteGerar') return rpcNome('assistente_gerar', { pedido: corpo.pedido || {} });

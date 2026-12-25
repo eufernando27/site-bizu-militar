@@ -72,6 +72,11 @@ code{background:var(--fundo);padding:3px 8px;border-radius:6px;overflow-wrap:any
 .folhas{height:min(76vh,1000px);overflow:auto;background:#e4e0d4;padding:12px;border-radius:0 0 14px 14px;overscroll-behavior:contain}.folha{background:#fff;margin:0 auto 12px}.folha canvas,.folha img{display:block;width:100%;height:100%}.folhas.lei{background:var(--fundo);padding:20px clamp(16px,3vw,36px)}.folhas.lei p{max-width:72ch;margin:0 auto 12px;font-size:17px;overflow-wrap:anywhere}.folhas.lei p.peq{font-size:14px}
 /* perfil do aluno */
 .avatar{width:44px;height:44px;border-radius:50%;background:var(--amarelo);color:var(--tinta);display:grid;place-items:center;font-weight:800;font-size:18px;text-decoration:none;flex:none;margin-left:8px}.avatar.grande{width:60px;height:60px;font-size:25px;margin:0}.nome{font-size:21px;line-height:1.2}
+/* foto de perfil: imagem redonda por cima da inicial (se falhar, a inicial volta) */
+.avatar{position:relative;overflow:hidden}.avatar.pequena{width:34px;height:34px;font-size:14px;margin:0}
+.avatar-foto{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%}
+#fp-tela{width:min(320px,100%);height:auto;aspect-ratio:1;border-radius:16px;border:1.5px solid var(--linha);background:var(--fundo);touch-action:none;cursor:grab}
+#fp-tela:active{cursor:grabbing}#fp-zoom{accent-color:var(--tinta);padding:0;border:0}
 .casca{padding-bottom:0}.casca .guias{margin:18px 0 0}.guias a{flex:none;padding:10px 14px;text-decoration:none;font-weight:650;border-radius:10px 10px 0 0}.guias a[aria-current]{background:var(--amarelo)}
 .fav{display:flex;align-items:center;gap:10px;border-bottom:1.5px solid var(--linha);padding:6px 0}.estrela{color:#c99700;border:0;background:none;padding:0;width:44px;min-height:44px;display:grid;place-items:center;flex:none}.abre-fav{flex:1;display:grid;justify-content:start;justify-items:start;gap:2px;text-align:left;border:0;background:none;padding:8px 4px;font-weight:450;white-space:normal}.abre-fav b{font-weight:600;line-height:1.4;overflow-wrap:anywhere}.selo.ok{background:var(--certo-claro)}.selo.nao{background:var(--errado-claro)}[data-c=marcar][aria-pressed=true]{color:#a87e00}
 /* gráfico redondo e cadernos */
