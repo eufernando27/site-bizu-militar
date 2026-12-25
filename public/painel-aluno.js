@@ -197,11 +197,11 @@
     }
     h += '</div>';
 
-    // 7. Notícia mais recente
+    // 7. Notícias em destaque (slider no lugar do card único, sem duplicar)
     var noticia = (S.noticias || [])[0];
     if (noticia) {
-      h += '<div class="pa-card pa-noticia"><h2 class="pa-titulo-fora">Notícia do dia</h2>'
-        + ctx.cartaoNoticia(noticia) + '</div>';
+      h += '<div class="pa-card pa-noticia"><h2 class="pa-titulo-fora">Notícias em destaque</h2>'
+        + (ctx.sliderNoticias ? ctx.sliderNoticias(S.noticias) : ctx.cartaoNoticia(noticia)) + '</div>';
     }
 
     h += '</section>';

@@ -205,17 +205,17 @@ const telas = {
   async inicio() {
     Q = S.vitrine ? { ...await api('questao', { id: S.vitrine }), vitrine: true } : null;
     // logado: painel do aluno (painel-aluno.js); visitante: home de vendas
-    const painelAluno = S.eu && window.BizuPainel ? await window.BizuPainel.tela({ S, api, esc, ic, hoje: hoje(), aberto, avatar: BizuFoto.avatar, cartaoNoticia, questaoHTML: Q ? questaoHTML(Q) : '' }) : '';
+    const painelAluno = S.eu && window.BizuPainel ? await window.BizuPainel.tela({ S, api, esc, ic, hoje: hoje(), aberto, avatar: BizuFoto.avatar, cartaoNoticia, sliderNoticias: window.BizuNoticias ? n => window.BizuNoticias.html(n, { esc, quando }) : null, questaoHTML: Q ? questaoHTML(Q) : '' }) : '';
     // logado (aluno ou admin): só o painel enxuto — carreiras, aulas, editais e
     // notícias completos moram nas abas próprias, sem repetir aqui embaixo.
     if (painelAluno) return painelAluno;
     // visitante: só o essencial — hero com números, questão do dia, Caveira,
     // editais abertos em destaque, plano Total resumido e a notícia mais recente.
     return `<section class="faixa amarela abre"><div><h1>Estude de graça para vestir a farda</h1><p>${n1(S.total, 'questão comentada', 'questões comentadas')} e ${n1(S.concursos.length, 'edital', 'editais')} para polícias, bombeiros, tribunais, Receita e Forças Armadas.</p><div class="linha"><a class="bt forte" href="#cadastro">Criar conta grátis</a><a class="bt" href="#questoes">Ver questões</a></div></div>${Q ? `<div class="caixa">${questaoHTML(Q)}</div>` : ''}</section>
+    ${S.noticias.length && window.BizuNoticias ? `<section class="faixa clara"><div class="cabeca"><h2>Notícias em destaque</h2><a href="#noticias">Ver todas</a></div>${window.BizuNoticias.html(S.noticias, { esc, quando })}</section>` : ''}
     <section class="faixa amarela"><div class="cav-card"><img src="img/logo-128.png" alt="" width="84" height="84"><div class="pilha" style="gap:6px"><h2>Assistente Caveira</h2><p class="cinza">Peça o simulado do seu jeito — "20 de português estilo Vunesp difícil" — e ele monta com questões inéditas geradas por IA, com gabarito comentado. Grátis: 2 simulados por conta. No plano Total, ilimitado.</p></div><a class="bt forte" href="#assistente">Montar meu simulado</a></div></section>
     <section class="faixa clara"><div class="cabeca"><h2>Editais abertos e em andamento</h2><a href="#editais">Ver todos</a></div><div class="cartoes quatro">${S.concursos.filter(aberto).slice(0, 4).map(edital).join('') || '<p>Nenhum edital aberto agora.</p>'}</div></section>
-    <section class="faixa amarela"><div class="cabeca" style="margin:0;align-items:center"><div class="pilha" style="max-width:56ch"><h2>Plano Total: ${reais(S.site.precos.mensal)} por mês${S.site.precos.anual > 0 ? ` ou ${reais(S.site.precos.anual)} por ano` : ''}</h2><p>No gratuito você estuda pelos editais passados. O Total libera os editais abertos e em andamento, a trilha completa, questões sem limite e o Caveira ilimitado.</p></div><a class="bt forte" href="#planos">Ver como funciona</a></div></section>
-    ${S.noticias.length ? `<section class="faixa clara"><div class="cabeca"><h2>Notícia mais recente</h2><a href="#noticias">Ver todas</a></div><div class="cartoes">${S.noticias.slice(0, 1).map(cartaoNoticia).join('')}</div></section>` : ''}`;
+    <section class="faixa amarela"><div class="cabeca" style="margin:0;align-items:center"><div class="pilha" style="max-width:56ch"><h2>Plano Total: ${reais(S.site.precos.mensal)} por mês${S.site.precos.anual > 0 ? ` ou ${reais(S.site.precos.anual)} por ano` : ''}</h2><p>No gratuito você estuda pelos editais passados. O Total libera os editais abertos e em andamento, a trilha completa, questões sem limite e o Caveira ilimitado.</p></div><a class="bt forte" href="#planos">Ver como funciona</a></div></section>`;
   },
 
   async questoes() {
