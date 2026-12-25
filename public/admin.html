@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Administração — Bizu Militar</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<link rel="icon" href="img/logo-128.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700;800&display=swap">
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px 16px;background:#0c0c0e;color:#f5f2e8;font:16px/1.55 Onest,system-ui,sans-serif}
+.cartao{width:100%;max-width:420px;background:#141417;border:1px solid #2a2a2e;border-radius:20px;padding:36px 32px;display:grid;gap:18px;box-shadow:0 24px 60px rgb(0 0 0/.5)}
+.marca{display:grid;justify-items:center;gap:10px;text-align:center}
+.marca img{width:84px;height:84px;object-fit:contain}
+.marca h1{margin:0;font-size:24px;letter-spacing:.02em}
+.marca h1 b{color:#ffd60a}
+.marca p{margin:0;color:#a8a49a;font-size:14px}
+form{display:grid;gap:14px}
+label{display:grid;gap:6px;font-weight:600;font-size:14px}
+input{font:inherit;width:100%;min-height:48px;border:1.5px solid #34343a;border-radius:10px;padding:10px 12px;background:#0c0c0e;color:#f5f2e8}
+input:focus{outline:2px solid #ffd60a;outline-offset:1px;border-color:#ffd60a}
+button{font:inherit;font-weight:700;cursor:pointer;min-height:48px;border-radius:12px;border:1.5px solid transparent;padding:10px 18px;display:inline-flex;align-items:center;justify-content:center;gap:10px;width:100%}
+button:disabled{opacity:.45;cursor:default}
+.entrar{background:#ffd60a;color:#141414}
+.entrar:hover{background:#f2c900}
+.google{background:#fff;border-color:#dadce0;color:#3c4043;font-weight:600}
+.google:hover{background:#f8f9fa}
+.ou{display:flex;align-items:center;gap:12px;color:#a8a49a;font-size:14px;font-weight:600}
+.ou::before,.ou::after{content:'';flex:1;border-top:1.5px solid #2a2a2e}
+.erro{background:#3a1712;color:#ffb4a3;border:1px solid #6e2a1e;border-radius:10px;padding:12px 14px;font-weight:600}
+.erro:empty{display:none}
+.aviso{color:#a8a49a;text-align:center;margin:0}
+.aviso:empty{display:none}
+.voltar{color:#a8a49a;text-align:center;font-size:14px}
+.voltar a{color:#ffd60a}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main class="cartao">
+  <div class="marca">
+    <img src="img/logo.png" alt="Bizu Militar">
+    <h1>Bizu <b>Militar</b></h1>
+    <p>Área exclusiva da administração</p>
+  </div>
+  <p class="aviso" id="estado" role="status">Verificando…</p>
+  <div id="caixa" hidden>
+    <button type="button" class="google" id="google">
+      <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.9 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg>
+      Entrar com Google
+    </button>
+    <div class="ou" aria-hidden="true" style="margin:16px 0"><span>ou</span></div>
+    <form id="form">
+      <label>E-mail<input id="email" name="email" type="email" autocomplete="email" required></label>
+      <label>Senha<input id="senha" name="senha" type="password" autocomplete="current-password" required></label>
+      <p class="erro" id="erro" role="alert"></p>
+      <button class="entrar" id="botao">Entrar na administração</button>
+    </form>
+    <button type="button" class="google" id="sair" hidden style="margin-top:14px">Sair e entrar com outra conta</button>
+  </div>
+  <p class="voltar"><a href="/">Voltar ao site</a></p>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="api.js"></script>
+<script src="admin.js"></script>
+</body>
+</html>

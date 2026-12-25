@@ -7,10 +7,44 @@ let supa = null;
 function cliente() {
   if (!supa) {
     const c = window.BIZU_CONFIG || {};
-    supa = window.supabase.createClient(c.supabaseUrl, c.supabaseAnonKey);
+    supa = window.supabase.createClient(c.supabaseUrl, c.supabaseAnonKey, {
+      auth: { flowType: 'implicit', detectSessionInUrl: true, persistSession: true, autoRefreshToken: true },
+    });
   }
   return supa;
 }
+// endereço para onde o Supabase devolve a pessoa (Google, confirmação de e-mail)
+const enderecoRetorno = () => location.origin + location.pathname;
+
+/* Retorno do Google / do link de confirmação de e-mail: o Supabase manda a
+   pessoa de volta com os tokens (ou o erro) no hash da URL. O supabase-js lê
+   e guarda a sessão sozinho (detectSessionInUrl); aqui a gente só limpa o
+   hash — senão ele briga com as rotas #entrar/#perfil do app — e deixa um
+   recado (destino + aviso) para a tela mostrar. Quem usa espera esta
+   promessa antes de carregar: app.js no boot e admin.js na página do admin. */
+window.BIZU_RETORNO_LOGIN = (async () => {
+  const p = new URLSearchParams(location.hash.slice(1));
+  if (!p.has('access_token') && !p.has('error') && !p.has('error_description')) return;
+  const tipo = p.get('type') || '';
+  try { await cliente().auth.getSession(); } catch {}
+  history.replaceState(null, '', location.pathname + location.search);
+  const naPaginaAdmin = /\/admin(\.html)?$/.test(location.pathname);
+  if (p.has('error') || p.has('error_description')) {
+    const erro = (p.get('error_code') || p.get('error') || '') + ' ' + (p.get('error_description') || '');
+    sessionStorage.setItem('bizu-aviso-login', /expired|otp/i.test(erro)
+      ? 'Esse link expirou ou já foi usado. Entre com e-mail e senha ou peça um novo link de confirmação.'
+      : /access_denied/i.test(erro)
+        ? 'Login cancelado. Tente de novo quando quiser.'
+        : 'Não foi possível concluir o login. Tente de novo.');
+    if (!naPaginaAdmin) sessionStorage.setItem('bizu-destino-login', 'entrar');
+    return;
+  }
+  sessionStorage.setItem('bizu-acabou-de-entrar', '1'); // admin.js usa p/ deslogar conta comum
+  if (tipo === 'signup') sessionStorage.setItem('bizu-aviso-login', 'E-mail confirmado! Você já está dentro. Bons estudos!');
+  if (!naPaginaAdmin && !sessionStorage.getItem('bizu-destino-login')) {
+    sessionStorage.setItem('bizu-destino-login', 'perfil');
+  }
+})();
 const semConexao = e => /failed to fetch|network|load failed/i.test(String(e?.message || e || ''));
 const erroRede = () => new Error('Sem conexão. Confira a internet e tente de novo.');
 
@@ -63,7 +97,7 @@ async function api(acao, corpo = {}) {
       if (nome.length < 2) throw new Error('Diga como quer ser chamado.');
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Confira o e-mail.');
       if (txt(corpo.senha).length < 8) throw new Error('A senha precisa ter pelo menos 8 caracteres.');
-      const { data, error } = await sb.auth.signUp({ email, password: String(corpo.senha), options: { data: { nome } } });
+      const { data, error } = await sb.auth.signUp({ email, password: String(corpo.senha), options: { data: { nome }, emailRedirectTo: enderecoRetorno() } });
       if (error) {
         if (/already|registered|exists/i.test(error.message)) throw new Error('Já existe uma conta com este e-mail. Tente entrar.');
         if (/password/i.test(error.message)) throw new Error('A senha precisa ter pelo menos 8 caracteres.');
@@ -72,17 +106,37 @@ async function api(acao, corpo = {}) {
       }
       // com confirmação de e-mail ligada, conta repetida volta sem identidades
       if (data.user && Array.isArray(data.user.identities) && !data.user.identities.length) throw new Error('Já existe uma conta com este e-mail. Tente entrar.');
-      if (!data.session) throw new Error('Conta criada. Confirme seu e-mail pelo link que enviamos e depois entre.');
+      // confirmação de e-mail obrigatória: sem sessão, a conta só ativa pelo link
+      if (!data.session) return { confirmarEmail: true, email };
       return { eu: await euAtual() };
     }
     if (acao === 'entrar') {
-      const { error } = await sb.auth.signInWithPassword({ email: txt(corpo.email, 120).toLowerCase(), password: String(corpo.senha || '') });
+      const email = txt(corpo.email, 120).toLowerCase();
+      const { error } = await sb.auth.signInWithPassword({ email, password: String(corpo.senha || '') });
       if (error) {
-        if (/not confirmed/i.test(error.message)) throw new Error('Confirme seu e-mail pelo link que enviamos e depois entre.');
+        if (error.code === 'email_not_confirmed' || /not confirmed/i.test(error.message)) {
+          throw Object.assign(new Error('Seu e-mail ainda não foi confirmado. Confira sua caixa de entrada e clique no link de confirmação para ativar a conta.'), { codigo: 'confirmar', email });
+        }
         if (/rate|too many/i.test(error.message)) throw new Error('Muitas tentativas. Espere alguns minutos.');
         throw semConexao(error) ? erroRede() : new Error('E-mail ou senha incorretos.');
       }
       return { eu: await euAtual() };
+    }
+    if (acao === 'entrarComGoogle') {
+      // destino guardado para o retorno cair na tela certa (perfil ou admin)
+      if (corpo.destino) sessionStorage.setItem('bizu-destino-login', txt(corpo.destino, 30));
+      const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: enderecoRetorno() } });
+      if (error) throw semConexao(error) ? erroRede() : new Error('Não foi possível abrir o login do Google. Tente de novo.');
+      return {}; // o navegador já está indo para o Google
+    }
+    if (acao === 'reenviarConfirmacao') {
+      const email = txt(corpo.email, 120).toLowerCase();
+      const { error } = await sb.auth.resend({ type: 'signup', email, options: { emailRedirectTo: enderecoRetorno() } });
+      if (error) {
+        if (/rate|too many/i.test(error.message)) throw new Error('Muitas tentativas. Espere alguns minutos para pedir outro link.');
+        throw semConexao(error) ? erroRede() : new Error('Não foi possível reenviar o link. Confira o e-mail e tente de novo.');
+      }
+      return {};
     }
     if (acao === 'sair') { await sb.auth.signOut().catch(() => {}); return {}; }
     if (acao === 'trocarSenha') {

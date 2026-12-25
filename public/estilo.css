@@ -104,3 +104,9 @@ code{background:var(--fundo);padding:3px 8px;border-radius:6px;overflow-wrap:any
  .abre,.dupla,.estudo,.sala,.monta{grid-template-columns:minmax(0,1fr)}.filtros{position:static}.filtros summary{display:flex;align-items:center;gap:8px;min-height:44px;font-weight:650;cursor:pointer}}
 @media(max-width:600px){.so-largo{display:none}.fav{flex-wrap:wrap}.fav .abre-fav{flex-basis:70%}.fav .selo{margin-left:54px}.fotos{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.foto b{font-size:15px}.foto span{padding:36px 10px 9px}.barra-filtro{grid-template-columns:repeat(2,minmax(0,1fr))}.barra-filtro>:first-child,.barra-filtro button{grid-column:1/-1}.aviso-plano{flex-wrap:wrap}.aviso-plano span{flex:1 1 70%}.etapa{grid-template-columns:88px minmax(0,1fr)}.marca{font-size:18px;gap:7px}.marca img{width:38px;height:38px}.item:has(>button){flex-wrap:wrap}.item:has(>button)>:nth-child(2){flex:1 1 60%;overflow-wrap:anywhere}.planos{grid-template-columns:minmax(0,1fr)}.numeros{grid-template-columns:repeat(2,minmax(0,1fr))}.caixa{padding:16px}.abre .caixa{box-shadow:5px 5px 0 var(--tinta)}#topo .bt{padding-inline:12px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* login com Google + divisor "ou" nas telas de entrar/cadastro */
+.bt-google{width:100%;background:#fff;border-color:#dadce0;color:#3c4043;font-weight:600}
+.bt-google:hover{background:#f8f9fa;border-color:#c6c9cd}
+.ou{display:flex;align-items:center;gap:12px;color:var(--cinza);font-size:14px;font-weight:600}
+.ou::before,.ou::after{content:'';flex:1;border-top:1.5px solid var(--linha)}
+.entrada .erro .liso{color:inherit;text-decoration:underline;font-weight:700;padding:2px 4px;min-height:0}
