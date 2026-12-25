@@ -169,6 +169,10 @@ async function api(acao, corpo = {}) {
     // Assistente Caveira: RPCs separadas no banco (migration-assistente-caveira.sql)
     if (acao === 'assistenteStatus') return rpcNome('assistente_status', {});
     if (acao === 'assistenteGerar') return rpcNome('assistente_gerar', { pedido: corpo.pedido || {} });
+    // IA do Caveira: Edge Function com a chave do Gemini só no servidor.
+    // Sem chave/erro ela lança com codigo 'ia-sem-chave'/'ia-erro' e o
+    // app.js cai no gerador do banco sem gastar uso extra.
+    if (acao === 'assistenteGerarIA') return invocar('caveira-ia', { pedido: corpo.pedido || {} });
     return rpc(acao, corpo);
   } catch (e) {
     if (e instanceof Error) throw e;

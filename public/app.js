@@ -89,14 +89,13 @@ const cavContador = st => !st ? '' : st.total ? 'Ilimitado no plano Total' : `Us
 const cavFala = t => `<div class="cav-msg"><img src="img/logo-128.png" alt="" width="40" height="40"><p>${t}</p></div>`;
 const cavChip = (acao, valor, rotulo, ativo) => `<button type="button" class="chip" data-c="${acao}" data-id="${esc(valor)}" aria-pressed="${!!ativo}">${rotulo}</button>`;
 const cavHistoricoHTML = st => !st?.historico?.length ? '' : `<div class="bloco"><h2>Seus simulados do Caveira</h2><p class="cinza" style="margin:6px 0 10px">Reabrir um simulado já gerado não gasta uso.</p>${st.historico.map(h => { const p = h.pedido || {}, car = K.carreiras.find(c => c.id === p.carreira);
-  return `<div class="item"><img class="cav-mini" src="img/logo-128.png" alt="" width="36" height="36"><span><b>${esc(h.titulo || 'Simulado Caveira')}</b><br><span class="peq cinza">${quando(h.criadoEm)} · ${n1(h.total, 'questão', 'questões')}${car ? ' · ' + esc(car.nome) : p.materias?.length ? ' · ' + esc(p.materias.slice(0, 2).join(', ')) + (p.materias.length > 2 ? '…' : '') : ''}${p.banca ? ' · ' + esc(p.banca) : ''}${p.nivel ? ' · ' + NIVEL[p.nivel] : ''}</span></span>${h.cadernoId ? `<button class="sol mini" data-c="abrirCaderno" data-id="${esc(h.cadernoId)}" data-n="${esc(h.titulo || 'Simulado Caveira')}">Abrir</button><a class="bt mini" href="#caderno-${esc(h.cadernoId)}">Desempenho</a>` : ''}</div>`; }).join('')}</div>`;
+  return `<div class="item"><img class="cav-mini" src="img/logo-128.png" alt="" width="36" height="36"><span><b>${esc(h.titulo || 'Simulado Caveira')}</b><br><span class="peq cinza">${quando(h.criadoEm)} · ${n1(h.total, 'questão', 'questões')}${car ? ' · ' + esc(car.nome) : p.materias?.length ? ' · ' + esc(p.materias.slice(0, 2).join(', ')) + (p.materias.length > 2 ? '…' : '') : ''}${p.banca ? ' · ' + esc(p.banca) : ''}${p.nivel ? ' · ' + NIVEL[p.nivel] : ''}${p.fonte === 'ia' ? ' · ✨ gerado por IA' : ''}</span></span>${h.cadernoId ? `<button class="sol mini" data-c="abrirCaderno" data-id="${esc(h.cadernoId)}" data-n="${esc(h.titulo || 'Simulado Caveira')}">Abrir</button><a class="bt mini" href="#caderno-${esc(h.cadernoId)}">Desempenho</a>` : ''}</div>`; }).join('')}</div>`;
 const cavPaywallHTML = st => `<div class="cav-paywall"><img src="img/logo-128.png" alt="" width="72" height="72"><h2>Seus 2 simulados grátis acabaram</h2><p>Você já usou os 2 simulados do Assistente Caveira da sua conta. No plano Total ele monta quantos você quiser, sem limite — e ainda libera questões exclusivas, cadernos e questões sem limite por dia.</p><div class="linha"><a class="bt sol" href="#planos">Conhecer o plano Total</a><a class="bt cav-claro" href="#questoes">Continuar nas questões</a></div></div>${cavHistoricoHTML(st)}`;
 
 /* interpretarPedido:inicio */
-/* PONTO DE TROCA PARA IA: hoje o pedido em texto livre é interpretado por
-   regras simples (sem chamar API nenhuma). Quando o Fernando tiver a chave
-   gratuita do Gemini, é só trocar o corpo desta função por uma chamada que
-   devolva o mesmo formato — o resto da tela não muda.
+/* O pedido em texto livre é interpretado por regras simples aqui no
+   front; quem gera as questões é a Edge Function caveira-ia (Gemini, chave
+   só no servidor), com queda para o banco quando a IA não responde.
    Entrada: texto do aluno + contexto { materias, bancas, carreiras, orgaos,
    cargos } com os nomes que existem no banco. Saída: { materias: [],
    quantidade, banca, nivel (1-3), carreira (id), orgao, cargo }, com null
@@ -202,7 +201,7 @@ const telas = {
     Q = S.vitrine ? { ...await api('questao', { id: S.vitrine }), vitrine: true } : null;
     return `<section class="faixa amarela abre"><div><h1>${S.eu ? `Bora continuar, ${esc(S.eu.nome.split(' ')[0])}?` : 'Estude de graça para vestir a farda'}</h1><p>${S.total} questões comentadas, videoaulas e PDFs para polícias, bombeiros e Forças Armadas.</p><div class="linha">${S.eu ? '<a class="bt forte" href="#questoes">Resolver questões</a><a class="bt" href="#perfil">Meus cursos</a>' : '<a class="bt forte" href="#cadastro">Criar conta grátis</a><a class="bt" href="#questoes">Ver questões</a>'}</div></div>${Q ? `<div class="caixa">${questaoHTML(Q)}</div>` : ''}</section>
     <section class="faixa"><div class="cabeca"><h2>Qual é a sua carreira?</h2></div><div class="fotos carreiras">${K.carreiras.map(cartaoCarreira).join('')}</div></section>
-    <section class="faixa amarela"><div class="cav-card"><img src="img/logo-128.png" alt="" width="84" height="84"><div class="pilha" style="gap:6px"><h2>Assistente Caveira</h2><p class="cinza">Peça o simulado do seu jeito — "20 de português estilo Vunesp difícil" — e ele monta com questões reais do banco, com gabarito comentado. ${S.eu?.total ? 'No seu plano Total, é ilimitado.' : 'Grátis: 2 simulados por conta. No plano Total, ilimitado.'}</p></div><a class="bt forte" href="#assistente">Montar meu simulado</a></div></section>
+    <section class="faixa amarela"><div class="cav-card"><img src="img/logo-128.png" alt="" width="84" height="84"><div class="pilha" style="gap:6px"><h2>Assistente Caveira</h2><p class="cinza">Peça o simulado do seu jeito — "20 de português estilo Vunesp difícil" — e ele monta com questões inéditas geradas por IA (ou do banco, se a IA estiver fora do ar), com gabarito comentado. ${S.eu?.total ? 'No seu plano Total, é ilimitado.' : 'Grátis: 2 simulados por conta. No plano Total, ilimitado.'}</p></div><a class="bt forte" href="#assistente">Montar meu simulado</a></div></section>
     <section class="faixa clara"><div class="cabeca"><h2>Editais abertos</h2><a href="#editais">Ver todos</a></div><div class="cartoes quatro">${S.concursos.filter(aberto).slice(0, 4).map(edital).join('') || '<p>Nenhum edital aberto agora.</p>'}</div></section>
     <section class="faixa"><div class="cabeca"><h2>Aulas por matéria</h2><a href="#aulas">Ver todas</a></div><div class="fotos">${materiasTodas().slice(0, 8).map(cartaoMateria).join('')}</div></section>
     ${S.noticias.length ? `<section class="faixa clara"><div class="cabeca"><h2>Notícias</h2><a href="#noticias">Ver todas</a></div><div class="cartoes">${S.noticias.slice(0, 3).map(cartaoNoticia).join('')}</div></section>` : ''}
@@ -285,7 +284,7 @@ const telas = {
   creditos() { return `<section class="faixa artigo"><h1>Créditos das fotos</h1><p>Fotos do Wikimedia Commons, recortadas para o site.</p>${K.creditos.map(c => `<div class="item"><b>${c[0]}</b><span>${c[1]}</span><span class="cinza peq">${c[2]}</span></div>`).join('')}</section>`; },
 
   async assistente() {
-    const cabeca = `<div class="cav-topo"><img src="img/logo-128.png" alt="" width="76" height="76"><div class="pilha" style="gap:6px"><h1>Assistente Caveira</h1><p class="cinza">Peça o simulado do seu jeito — matéria, quantidade, banca e dificuldade — e eu monto com questões reais do banco, com gabarito comentado ao responder.</p></div></div>`;
+    const cabeca = `<div class="cav-topo"><img src="img/logo-128.png" alt="" width="76" height="76"><div class="pilha" style="gap:6px"><h1>Assistente Caveira</h1><p class="cinza">Peça o simulado do seu jeito — matéria, quantidade, banca e dificuldade — e eu monto com questões inéditas geradas por IA — se a IA estiver fora do ar, monto do banco de questões. Gabarito comentado ao responder.</p></div></div>`;
     if (!S.eu) return `<section class="faixa cav">${cabeca}<div class="vazio" style="margin-top:24px"><h2>Entre para montar seu simulado</h2><p class="cinza">Com a conta grátis você ganha <b>2 simulados do Caveira</b> para usar quando quiser. No plano Total, é ilimitado.</p><div class="linha"><a class="bt sol" href="#cadastro">Criar conta grátis</a><a class="bt" href="#entrar">Já tenho conta</a></div></div></section>`;
     if (!CAV || CAV.usuario !== S.eu.id) CAV = cavNovo();
     if (!CAV.status && !CAV.erroStatus) {
@@ -313,7 +312,7 @@ const telas = {
       ${cavFala('E a dificuldade?')}
       <div class="cav-chips">${cavChip('cavNivel', 0, 'Tanto faz', !p.nivel)}${[1, 2, 3].map(n => cavChip('cavNivel', n, NIVEL[n], p.nivel === n)).join('')}</div>
     </div>
-    <div class="caixa cav-resumo"><div class="pilha" style="gap:4px"><b>Seu simulado: ${esc(cavResumo(p))}</b><span class="peq cinza">${st?.total ? 'Ilimitado no plano Total. ' : `Ao gerar, você usa 1 dos seus ${st.usosRestantes} usos grátis restantes. `}As questões vêm do banco real, preferindo as que você ainda não respondeu${st?.total ? ', incluindo as exclusivas do Total' : ''}. Se faltar questão com esses filtros, completo relaxando e te aviso. A cota diária de respostas do plano grátis continua valendo ao responder.</span></div>
+    <div class="caixa cav-resumo"><div class="pilha" style="gap:4px"><b>Seu simulado: ${esc(cavResumo(p))}</b><span class="peq cinza">${st?.total ? 'Ilimitado no plano Total. ' : `Ao gerar, você usa 1 dos seus ${st.usosRestantes} usos grátis restantes. `}As questões são inéditas, geradas por IA na hora (máximo de 30 por simulado); se a IA estiver fora do ar, monto do banco real, preferindo as que você ainda não respondeu${st?.total ? ', incluindo as exclusivas do Total' : ''}. A cota diária de respostas do plano grátis continua valendo ao responder.</span></div>
     ${CAV.erro ? `<p class="erro" role="alert">${esc(CAV.erro)}</p>` : ''}
     <div class="linha"><button class="sol cav-gerar" data-c="cavGerar" ${CAV.gerando ? 'disabled' : ''}><img src="img/logo-128.png" alt="" width="24" height="24">${CAV.gerando ? 'Montando…' : 'Gerar simulado'}</button><button class="liso" data-c="cavLimpar">Limpar pedido</button></div></div>
     ${cavHistoricoHTML(st)}</section>`;
@@ -581,14 +580,25 @@ zoom: b => { leitor.zoom = Math.min(3, Math.max(1, leitor.zoom + +b.dataset.z));
     CAV.gerando = true; CAV.erro = ''; b.disabled = true; b.textContent = 'Montando seu simulado…';
     try {
       const p = CAV.pedido;
-      const r = await api('assistenteGerar', { pedido: { materias: p.materias, quantidade: p.quantidade, banca: p.banca || null, nivel: p.nivel || null, carreira: p.carreira || null, texto: CAV.texto || null } });
+      const pedido = { materias: p.materias, quantidade: p.quantidade, banca: p.banca || null, nivel: p.nivel || null, carreira: p.carreira || null, texto: CAV.texto || null };
+      // Primeiro tenta a IA (questões inéditas do Gemini, chave só no
+      // servidor). Sem chave, cota estourada ou função ainda não publicada,
+      // cai no gerador do banco — sem gastar uso extra, porque a IA só
+      // registra uso quando entrega. Plano/login são trava: não caem.
+      let r;
+      try { r = await api('assistenteGerarIA', { pedido }); }
+      catch (e) {
+        if (e.codigo === 'plano' || e.codigo === 'entrar') throw e;
+        r = await api('assistenteGerar', { pedido });
+      }
+      const fonte = r.fonte === 'ia' ? '✨ Simulado gerado por IA, com questões inéditas. ' : '📚 Simulado montado com questões do banco. ';
       if (CAV.status) {
         CAV.status.usosRestantes = r.usosRestantes;
         CAV.status.historico = [{ id: r.simuladoId, pedido: r.pedidoEfetivo, total: r.total, cadernoId: r.cadernoId, titulo: r.titulo, criadoEm: Date.now() }, ...(CAV.status.historico || [])];
       }
-      F = { ...(r.cadernoId ? { caderno: r.cadernoId } : { simuladoIds: r.ids }), nomeCaderno: r.titulo || 'Simulado Caveira', ...(r.aviso ? { avisoSimulado: r.aviso } : {}) };
+      F = { ...(r.cadernoId ? { caderno: r.cadernoId } : { simuladoIds: r.ids }), nomeCaderno: r.titulo || 'Simulado Caveira', avisoSimulado: fonte + (r.aviso || '') };
       pos = 0;
-      avisar(r.aviso || `Simulado pronto: ${n1(r.total, 'questão', 'questões')}. Bons estudos!`);
+      avisar(r.aviso || `${fonte}Simulado pronto: ${n1(r.total, 'questão', 'questões')}. Bons estudos!`);
       ir('questoes');
     } catch (e) {
       if (e.codigo === 'plano' && CAV.status) CAV.status.usosRestantes = 0; // mostra o paywall
