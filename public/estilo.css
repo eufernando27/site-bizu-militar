@@ -171,3 +171,24 @@ code{background:var(--fundo);padding:3px 8px;border-radius:6px;overflow-wrap:any
 @media(max-width:700px){.pa-largo{grid-column:span 1}.pa-selo{margin-left:0}}
 
 .remover-curso{color:var(--errado)}.remover-curso:hover{background:var(--errado-claro)}
+
+/* Painel ADMIN (admin-painel.js): faixa escura + dashboard de métricas */
+.adm-topo{background:var(--tinta);color:#fff;padding-block:clamp(22px,3.4vw,40px)}
+.adm-etiqueta{color:var(--amarelo);font-weight:800;letter-spacing:.14em;text-transform:uppercase;font-size:13px}
+.adm-topo h1{margin:4px 0 6px}
+.adm-sub{color:#d5d1c4;max-width:70ch}
+.adm-guias{position:sticky;top:0;background:var(--papel);z-index:5}
+.adm-grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:14px;margin-bottom:18px}
+.adm-cartao{display:grid;gap:2px;align-content:start;padding:16px}
+.adm-rotulo{font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--cinza)}
+.adm-valor{font-size:clamp(26px,3.4vw,38px);line-height:1.1;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.adm-bloco{margin-bottom:18px}
+.adm-grafico{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:5px;height:170px;align-items:end;margin-top:14px}
+.adm-dia{display:flex;flex-direction:column;justify-content:flex-end;height:100%;text-align:center;font-size:13px;color:var(--cinza)}
+.adm-barras{display:flex;align-items:flex-end;justify-content:center;gap:2px;height:100%}
+.adm-barras i{display:block;width:38%;max-width:16px;border-radius:4px 4px 0 0}
+.adm-b-visita{background:#d8d2bd}.adm-b-novo{background:var(--amarelo)}
+.adm-legenda{display:flex;align-items:center;gap:6px;margin-top:8px}
+.adm-ponto{display:inline-block;width:12px;height:12px;border-radius:3px}
+.adm-ponto.adm-b-novo{margin-left:14px}
+@media(max-width:700px){.adm-grafico{height:130px;gap:3px}.adm-dia{font-size:11px}}

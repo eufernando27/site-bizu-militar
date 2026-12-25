@@ -170,6 +170,9 @@ async function api(acao, corpo = {}) {
     // o arquivo em si sobe direto ao Storage em foto-perfil.js
     if (acao === 'atualizarFoto') return rpcNome('atualizar_foto', { p_foto: corpo.foto ?? null });
     // Assistente Caveira: RPCs separadas no banco (migration-assistente-caveira.sql)
+    // Painel admin: métricas + visita da sessão (migration-admin-metricas.sql)
+    if (acao === 'adminMetricas') return rpcNome('admin_metricas', {});
+    if (acao === 'registrarVisita') return rpcNome('registrar_visita', { p_visitante: corpo.visitante, p_pagina: corpo.pagina || 'inicio' });
     if (acao === 'assistenteStatus') return rpcNome('assistente_status', {});
     if (acao === 'assistenteGerar') return rpcNome('assistente_gerar', { pedido: corpo.pedido || {} });
     // IA do Caveira: Edge Function com a chave do Gemini só no servidor.
