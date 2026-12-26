@@ -33,6 +33,7 @@
     ['concursos', 'Editais'],
     ['noticias', 'Notícias'],
     ['alunos', 'Usuários'],
+    ['visitas', 'Visitas e IPs'],
     ['pedidos', 'Pagamentos'],
     ['config', 'Configurações'],
   ];
@@ -183,7 +184,127 @@
       '</div>';
   }
 
-  /* ---------- visita da sessão (sem dado pessoal) ---------- */
+  /* ---------- Visitas e IPs (migration-admin-ip-pagamentos.sql) ---------- */
+  var dataHora = function (t) { return t ? new Date(t).toLocaleString('pt-BR') : '—'; };
+  var ouTraco = function (v, fmt) { return v == null ? '—' : fmt(v); };
+
+  function montarVisitas(V, aj) {
+    aj = aj || {}; var esc = aj.esc || escPadrao;
+    if (!V) return '<div class="caixa adm-bloco"><h2>Visitas e IPs</h2>' +
+      '<p class="cinza">Ainda não ligado: rode a migration-admin-ip-pagamentos.sql e publique a Edge Function <code>visitas</code>. ' +
+      'O IP é capturado no servidor a partir daí — visitas antigas não têm IP.</p></div>';
+    var r = V.resumo || {};
+    var top = (V.topIps || []).map(function (x) {
+      return '<div class="item"><span><b>' + esc(x.ip) + '</b>' +
+        (x.bloqueado ? ' <span class="selo nao">Bloqueado</span>' : '') +
+        '<br><span class="peq cinza">' + esc([x.cidade, x.pais].filter(Boolean).join(', ') || 'local não informado') +
+        ' · última ' + dataHora(x.ultima) + ' · ' + num(x.logados) + ' logado(s)</span></span>' +
+        '<span class="peq cinza">' + num(x.total) + ' visitas</span>' +
+        '<button class="mini" data-c="' + (x.bloqueado ? 'desbloquearIp' : 'bloquearIp') +
+        '" data-ip="' + esc(x.ip) + '">' + (x.bloqueado ? 'Desbloquear' : 'Bloquear') + '</button></div>';
+    }).join('');
+    var recentes = (V.recentes || []).map(function (x) {
+      return '<div class="item"><span><b>' + esc(x.ip || 'sem IP (antiga)') + '</b>' +
+        (x.bloqueado ? ' <span class="selo nao">Bloqueado</span>' : '') +
+        '<br><span class="peq cinza">#' + esc(x.pagina) + ' · ' +
+        esc([x.cidade, x.pais].filter(Boolean).join(', ') || 'local —') +
+        (x.email ? ' · ' + esc(x.nome || '') + ' (' + esc(x.email) + ')' : ' · visitante') +
+        '</span></span><span class="peq cinza">' + dataHora(x.t) + '</span></div>';
+    }).join('');
+    var bloqueados = (V.bloqueados || []).map(function (x) {
+      return '<div class="item"><span><b>' + esc(x.ip) + '</b><br><span class="peq cinza">' +
+        esc(x.motivo || 'sem motivo') + ' · ' + dataHora(x.t) + '</span></span>' +
+        '<button class="mini" data-c="desbloquearIp" data-ip="' + esc(x.ip) + '">Desbloquear</button></div>';
+    }).join('');
+    return '<div class="adm-grade">' +
+      cartao('Visitas (' + num(V.dias) + ' dias)', num(r.visitas), num(r.comIp) + ' com IP registrado') +
+      cartao('IPs únicos', num(r.ipsUnicos), 'no período') +
+      cartao('Visitas antigas sem IP', num(r.semIpAntigas),
+        r.primeiroIpEm ? 'IP só daqui pra frente (desde ' + dataHora(r.primeiroIpEm) + ')' : 'IP só daqui pra frente') +
+      '</div>' +
+      '<div class="caixa adm-bloco"><h2>Buscar por IP ou e-mail</h2>' +
+      '<div class="linha" style="margin-top:10px"><input id="busca-ip" type="search" placeholder="Ex.: 187.45 ou aluno@email.com" style="flex:1">' +
+      '<button class="sol" data-c="buscarIp">Buscar</button>' +
+      [7, 30, 90].map(function (d) {
+        return '<button data-c="periodoVisitas" data-dias="' + d + '" aria-selected="' + (V.dias === d) + '">' + d + ' dias</button>';
+      }).join('') + '</div>' +
+      '<p class="peq cinza" style="margin-top:8px">IP guardado por até 90 dias e depois anonimizado (LGPD). Bloquear um IP impede o registro de visitas dele.</p></div>' +
+      '<div class="dupla adm-bloco"><div><h2>Top IPs</h2><div style="margin-top:10px">' +
+        (top || '<p class="cinza">Nenhum IP registrado ainda no período.</p>') + '</div></div>' +
+      '<div><h2>IPs bloqueados</h2><div style="margin-top:10px">' +
+        (bloqueados || '<p class="cinza">Nenhum IP bloqueado.</p>') + '</div></div></div>' +
+      '<div class="caixa adm-bloco"><h2>Visitas recentes</h2><div style="margin-top:10px">' +
+        (recentes || '<p class="cinza">Nenhuma visita no período/busca.</p>') + '</div></div>';
+  }
+
+  /* ---------- Métricas de pagamento (hoje fonte: Mercado Pago) ---------- */
+  var METODO = { pix: 'Pix', cartao: 'Cartão', boleto: 'Boleto', auto: 'Renovação (cartão)', outro: 'Outro' };
+  var SITUACAO = { aprovado: 'Aprovado', aguardando: 'Pendente', recusado: 'Recusado',
+    estornado: 'Reembolso', chargeback: 'Chargeback', conferir: 'Conferir' };
+
+  function montarPagamentos(P, aj) {
+    aj = aj || {}; var esc = aj.esc || escPadrao, reais = aj.reais || reaisPadrao;
+    if (!P) return '<div class="caixa adm-bloco"><h2>Métricas de pagamento</h2>' +
+      '<p class="cinza">Ainda não ligado: rode a migration-admin-ip-pagamentos.sql. ' +
+      'Taxa e líquido aparecem quando o Mercado Pago mandar no aviso (daqui pra frente).</p></div>';
+    var r = P.resumo || {};
+    var lista = function (itens, chave) {
+      return (itens || []).map(function (x) {
+        return '<div class="item"><span><b>' + esc(METODO[x[chave]] || x[chave]) + '</b></span>' +
+          '<span class="peq cinza">' + num(x.total) + ' · ' + reais(x.bruto) + '</span></div>';
+      }).join('') || '<p class="cinza">Nada no período.</p>';
+    };
+    var trans = (P.transacoes || []).map(function (x) {
+      return '<div class="item"><span><b>' + esc(x.nome || 'Conta excluída') + '</b>, ' + reais(x.valor) +
+        '<br><span class="peq cinza">' + dataHora(x.t) + ' · ' + esc(x.email || '—') +
+        ' · plano ' + esc(x.plano || '—') + ' · ' + esc(METODO[x.metodo] || x.metodo || '—') +
+        ' · taxa ' + ouTraco(x.taxa, reais) + ' · líquido ' + ouTraco(x.liquido, reais) +
+        ' · MP nº ' + esc(x.idMp || '—') + '</span></span>' +
+        '<span class="selo ' + (x.situacao === 'aprovado' ? 'ok' : 'nao') + '">' +
+        esc(SITUACAO[x.situacao] || x.situacao || '—') + '</span></div>';
+    }).join('');
+    return '<div class="caixa adm-bloco"><h2>Métricas de pagamento · Mercado Pago</h2>' +
+      '<div class="linha" style="margin:10px 0">' +
+      [['7', '7 dias'], ['30', '30 dias'], ['90', '90 dias'], ['tudo', 'Tudo']].map(function (par) {
+        return '<button data-c="periodoPagamentos" data-dias="' + par[0] + '">' + par[1] + '</button>';
+      }).join('') +
+      '<span class="peq cinza">' + esc(P.de) + ' a ' + esc(P.ate) + '</span>' +
+      '<button class="sol mini" data-c="exportarCsvPagamentos">Exportar CSV</button></div>' +
+      '<div class="adm-grade">' +
+      cartao('Receita bruta', reais(r.bruto), num(r.aprovados) + ' aprovados · ticket médio ' + ouTraco(r.ticketMedio, reais)) +
+      cartao('Receita líquida', ouTraco(r.liquido, reais),
+        r.comTaxa ? 'taxas ' + reais(r.taxas) + ' em ' + num(r.comTaxa) + ' pagamento(s) com taxa informada'
+                  : 'taxa ainda não informada pelo MP') +
+      cartao('MRR estimado', reais(r.mrr), num(r.renovacaoAtiva) + ' renovações automáticas ativas') +
+      cartao('Conversão free → Total', ouTraco(r.conversaoPct, function (v) { return String(v).replace('.', ',') + '%'; }),
+        num(r.pagantes) + ' pagantes de ' + num(r.usuarios) + ' usuários') +
+      cartao('Pendentes / recusados', num(r.pendentes) + ' / ' + num(r.recusados), 'no período') +
+      cartao('Reembolsos / chargebacks', num(r.reembolsos) + ' / ' + num(r.chargebacks),
+        reais(r.reembolsadoValor) + ' devolvidos') +
+      cartao('Renovações / cancelamentos', num(r.renovacoes) + ' / ' + num(r.cancelamentos),
+        num(r.assinantes) + ' assinantes Total agora') +
+      '</div>' +
+      '<div class="dupla"><div><h3>Por plano</h3><div style="margin-top:8px">' + lista(P.porPlano, 'plano') + '</div></div>' +
+      '<div><h3>Por método</h3><div style="margin-top:8px">' + lista(P.porMetodo, 'metodo') + '</div></div></div>' +
+      '<h3 style="margin-top:18px">Transações do período</h3><div style="margin-top:8px">' +
+      (trans || '<p class="cinza">Nenhuma transação no período.</p>') + '</div></div>';
+  }
+
+  function csvPagamentos(transacoes) {
+    var cel = function (v) {
+      var s = v == null ? '' : String(v);
+      return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    };
+    var linhas = [['data', 'nome', 'email', 'plano', 'metodo', 'valor', 'taxa', 'liquido', 'situacao', 'id_mp', 'fonte']];
+    (transacoes || []).forEach(function (x) {
+      linhas.push([x.t ? new Date(x.t).toISOString() : '', x.nome, x.email, x.plano,
+        METODO[x.metodo] || x.metodo, x.valor, x.taxa, x.liquido,
+        SITUACAO[x.situacao] || x.situacao, x.idMp, x.fonte || 'mercado_pago']);
+    });
+    return linhas.map(function (l) { return l.map(cel).join(';'); }).join('\n');
+  }
+
+  /* ---------- visita da sessão (IP capturado no servidor) ---------- */
   function idVisitante() {
     try {
       var id = localStorage.getItem('bizu-visitante');
@@ -217,5 +338,7 @@
   window.BizuAdmin = {
     ABAS: ABAS, abas: abas, topo: topo, montar: montar,
     grafico: grafico, registrarVisita: registrarVisita,
+    montarVisitas: montarVisitas, montarPagamentos: montarPagamentos,
+    csvPagamentos: csvPagamentos,
   };
 })();

@@ -172,7 +172,16 @@ async function api(acao, corpo = {}) {
     // Assistente Caveira: RPCs separadas no banco (migration-assistente-caveira.sql)
     // Painel admin: métricas + visita da sessão (migration-admin-metricas.sql)
     if (acao === 'adminMetricas') return rpcNome('admin_metricas', {});
-    if (acao === 'registrarVisita') return rpcNome('registrar_visita', { p_visitante: corpo.visitante, p_pagina: corpo.pagina || 'inicio' });
+    // IP das visitas + métricas de pagamento (migration-admin-ip-pagamentos.sql)
+    if (acao === 'adminVisitasIp') return rpcNome('admin_visitas_ip', { p_dias: corpo.dias || 30, p_busca: corpo.busca || '', p_limite: corpo.limite || 100 });
+    if (acao === 'adminBloquearIp') return rpcNome('admin_bloquear_ip', { p_ip: corpo.ip, p_bloquear: corpo.bloquear !== false, p_motivo: corpo.motivo || null });
+    if (acao === 'adminPagamentosMetricas') return rpcNome('admin_pagamentos_metricas', { p_de: corpo.de || null, p_ate: corpo.ate || null });
+    // visita vai pela Edge Function (IP capturado no servidor); se ela ainda
+    // não estiver publicada, cai na RPC antiga (conta sem IP)
+    if (acao === 'registrarVisita') {
+      try { return await invocar('visitas', { visitante: corpo.visitante, pagina: corpo.pagina || 'inicio' }); }
+      catch { return rpcNome('registrar_visita', { p_visitante: corpo.visitante, p_pagina: corpo.pagina || 'inicio' }); }
+    }
     if (acao === 'assistenteStatus') return rpcNome('assistente_status', {});
     if (acao === 'assistenteGerar') return rpcNome('assistente_gerar', { pedido: corpo.pedido || {} });
     // IA do Caveira: Edge Function com a chave do Gemini só no servidor.
