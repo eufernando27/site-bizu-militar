@@ -55,7 +55,7 @@ function moldura() {
 /* ---------- questão (usada na vitrine e no estudo) ---------- */
 function questaoHTML(q) {
   const r = q.resposta, bloco = r || q.bloqueada;
-  return `<article class="questao"><div class="meta"><b>${esc(q.materia)}</b><span>${esc(q.assunto)}</span><span>${esc([bancaDe(q), q.orgao, q.cargo, q.ano, NIVEL[q.nivel]].filter(Boolean).join(' · '))}</span><span>Q${esc(q.id)}</span>${q.premium ? `<span class="selo">${ic('cadeado', 14)}Total</span>` : ''}</div>${q.fonte_prova ? `<p class="peq cinza" style="margin:6px 0 0">Fonte: ${esc([q.fonte_prova.banca, q.fonte_prova.orgao, q.fonte_prova.cargo, q.fonte_prova.ano].filter(Boolean).join(' · '))}${q.fonte_prova.numero ? ' · questão ' + esc(q.fonte_prova.numero) : ''} · gabarito oficial</p>` : ''}
+  return `<article class="questao"><div class="meta"><b>${esc(q.materia)}</b><span>${esc(q.assunto)}</span><span>${esc([bancaDe(q), q.orgao, q.cargo, q.ano, NIVEL[q.nivel]].filter(Boolean).join(' · '))}</span><span>Q${esc(q.id)}</span>${q.premium ? `<span class="selo">${ic('cadeado', 14)}Total</span>` : ''}</div>${q.fonte_prova ? `<p class="peq cinza" style="margin:6px 0 0">Fonte: ${esc([q.fonte_prova.banca, q.fonte_prova.orgao, q.fonte_prova.cargo, q.fonte_prova.ano].filter(Boolean).join(' · '))}${q.fonte_prova.numero ? ' · questão ' + esc(q.fonte_prova.numero) : ''} · gabarito oficial</p>${window.BizuBancas ? window.BizuBancas.botoesQuestao(q, { S, esc, ic, api, avisar }) : ''}` : ''}
   ${apoioDe(q)}<p class="enun">${esc(q.enunciado)}</p>${q.imagem ? `<img class="figura" src="${esc(q.imagem)}" alt="Figura da questão">` : ''}
   ${q.bloqueada ? `<div class="vazio">${ic('cadeado', 30)}<h3>Questão do plano Total</h3><p class="cinza">Assine para ver as alternativas, resolver e comentar.</p><a class="bt sol" href="#planos">Conhecer o plano Total</a></div>` :
   `<ul class="alts" role="radiogroup" aria-label="Alternativas">${q.alternativas.map((a, i) => { const t = r ? r.placar.alt.reduce((x, y) => x + y, 0) : 0, p = r ? pc(r.placar.alt[i] || 0, t) : 0;
@@ -244,7 +244,7 @@ const telas = {
   // Bancas anteriores (bancas-anteriores.js): questões reais de provas já
   // aplicadas, só plano Total (premium=true no banco; servidor barra free).
   bancas() {
-    return window.BizuBancas ? window.BizuBancas.tela({ S, esc, ic, n1, estudar })
+    return window.BizuBancas ? window.BizuBancas.tela({ S, esc, ic, n1, estudar, api, avisar })
       : `<section class="faixa"><div class="vazio"><h3>Bancas anteriores</h3><a class="bt sol" href="#questoes">Ver questões</a></div></section>`;
   },
   provas() { return telas.bancas(); },
