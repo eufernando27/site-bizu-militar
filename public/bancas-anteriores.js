@@ -6,19 +6,22 @@
    origem:'provas'). A tela é montada por telas.bancas() no app.js, que
    passa o contexto { S, esc, ic, n1, estudar, api, avisar }.
 
-   PDFs da prova/gabarito: as URLs oficiais NÃO vêm no HTML nem na questão
-   (o servidor as remove de fonte_prova); quem é Total/admin pede à RPC
-   bancas_pdfs (api 'bancasPdfs'), que confere o plano antes de devolver.
+   PDFs da prova/gabarito: nenhuma URL vem no HTML nem na questão (o
+   servidor as remove de fonte_prova); quem é Total/admin pede à Edge
+   Function provas-anteriores (api 'bancasPdfs'), que confere o plano e
+   devolve link oficial ou URL assinada de 10 min do upload do admin.
    Free/visitante só vê os botões com cadeado levando aos planos.
-   O PDF é de outro domínio: abre em nova aba (download/nome amigável só
-   funcionaria same-origin, então não prometemos). */
+   Prova só com PDF (sem questões, enviada pelo admin) entra como cartão
+   "PDF exclusivo": a lista completa vem da RPC bancas_lista (api
+   'bancasLista', só metadados); sem ela, vale S.provas (só questões). */
 (function () {
   'use strict';
   let ctx = null, depsPdf = null; // api/avisar p/ clique fora da tela de bancas
   const F = { banca: '', ano: '', materia: '' }; // filtros escolhidos nesta seção
-  const cachePdfs = new Map(); // chave da prova -> {url, url_gabarito, prova} (só Total)
+  const cachePdfs = new Map(); // chave -> {item, quando} (só Total; URL assinada expira)
+  let listaCompleta = null; // RPC bancas_lista: questões + provas só com PDF
 
-  const provas = () => (ctx && ctx.S && ctx.S.provas) || [];
+  const provas = () => listaCompleta || (ctx && ctx.S && ctx.S.provas) || [];
   const totalGeral = () => provas().reduce((s, p) => s + (p.total || 0), 0);
   const liberado = () => !!(ctx && ctx.S && ctx.S.eu && (ctx.S.eu.total || ctx.S.eu.admin));
   const somaPor = chave => {
@@ -26,13 +29,20 @@
     for (const p of provas()) {
       const k = p[chave];
       if (k === '' || k == null) continue;
-      m.set(k, (m.get(k) || 0) + (p.total || 0));
+      const atual = m.get(k) || { questoes: 0, pdf: 0 };
+      atual.questoes += p.total || 0;
+      if (p.exclusivo) atual.pdf++;
+      m.set(k, atual);
     }
     return [...m.entries()];
   };
   const opcoes = (lista, atual, vazio, esc) =>
     `<option value="">${vazio}</option>` +
-    lista.map(([v, n]) => `<option value="${esc(v)}" ${String(v) === String(atual) ? 'selected' : ''}>${esc(v)} (${n})</option>`).join('');
+    lista.map(([v, n]) => {
+      const rotulo = typeof n === 'object'
+        ? (n.questoes ? n.questoes : 'PDF') : n;
+      return `<option value="${esc(v)}" ${String(v) === String(atual) ? 'selected' : ''}>${esc(v)} (${rotulo})</option>`;
+    }).join('');
 
   const chaveProva = p => [p.banca, p.orgao, p.cargo, p.ano].join('|');
   // tipo/caderno/versão a partir da descrição oficial da prova, quando houver
@@ -44,18 +54,20 @@
   /* Botões de PDF de uma prova. Liberado: pede a URL ao servidor no clique.
      Não liberado: cadeado + CTA, sem URL nenhuma no HTML. */
   function botoesPdf(p, esc, ic, comLegenda) {
-    const tipo = tipoDe(p.prova);
+    const tipo = p.tipo || tipoDe(p.prova);
     const rotulo = (base) => tipo ? `${base} — ${tipo}` : base;
+    const temProva = p.temProva !== false, temGabarito = p.temGabarito !== false;
+    if (!temProva && !temGabarito) return '';
     if (!liberado()) {
       return `<div class="linha" style="flex-wrap:wrap">
-        <a class="bt mini" href="#planos">${ic('cadeado', 14)}Baixar prova (PDF) · Total</a>
-        <a class="bt mini" href="#planos">${ic('cadeado', 14)}Baixar gabarito (PDF) · Total</a>
+        ${temProva ? `<a class="bt mini" href="#planos">${ic('cadeado', 14)}Baixar prova (PDF) · Total</a>` : ''}
+        ${temGabarito ? `<a class="bt mini" href="#planos">${ic('cadeado', 14)}Baixar gabarito (PDF) · Total</a>` : ''}
       </div>`;
     }
     const dados = `data-banca="${esc(p.banca)}" data-orgao="${esc(p.orgao)}" data-cargo="${esc(p.cargo)}" data-ano="${esc(p.ano)}"`;
     return `<div class="linha" style="flex-wrap:wrap">
-      <button class="mini" data-bancas-pdf="prova" ${dados}>${esc(rotulo('Baixar prova (PDF)'))}</button>
-      <button class="mini" data-bancas-pdf="gabarito" ${dados}>${esc(rotulo('Baixar gabarito (PDF)'))}</button>
+      ${temProva ? `<button class="mini" data-bancas-pdf="prova" ${dados}>${esc(rotulo('Baixar prova (PDF)'))}</button>` : ''}
+      ${temGabarito ? `<button class="mini" data-bancas-pdf="gabarito" ${dados}>${esc(rotulo('Baixar gabarito (PDF)'))}</button>` : ''}
     </div>${comLegenda && !tipo ? `<span class="peq cinza" data-bancas-legenda="${esc(chaveProva(p))}"></span>` : ''}`;
   }
 
@@ -83,10 +95,11 @@
     const aba = window.open('', '_blank');
     try {
       const chave = chaveProva(filtro);
-      let item = cachePdfs.get(chave);
+      let guardado = cachePdfs.get(chave);
+      let item = guardado && Date.now() - guardado.quando < 8 * 60e3 ? guardado.item : null;
       if (!item) {
         const lista = await api('bancasPdfs', filtro);
-        for (const it of lista || []) cachePdfs.set(chaveProva(it), it);
+        for (const it of lista || []) cachePdfs.set(chaveProva(it), { item: it, quando: Date.now() });
         item = (lista || [])[0];
       }
       const url = item && (tipo === 'gabarito' ? item.url_gabarito : item.url);
@@ -105,10 +118,11 @@
     if (!liberado() || !ctx.api || cachePdfs.size) return;
     try {
       const lista = await ctx.api('bancasPdfs', {});
-      for (const it of lista || []) cachePdfs.set(chaveProva(it), it);
+      for (const it of lista || []) cachePdfs.set(chaveProva(it), { item: it, quando: Date.now() });
       document.querySelectorAll('[data-bancas-legenda]').forEach(el => {
-        const it = cachePdfs.get(el.dataset.bancasLegenda);
-        const tipo = it && tipoDe(it.prova);
+        const guardado = cachePdfs.get(el.dataset.bancasLegenda);
+        const it = guardado && guardado.item;
+        const tipo = it && (it.tipo || tipoDe(it.prova));
         if (tipo) el.textContent = tipo;
       });
     } catch { /* sem legenda; o clique tenta de novo e avisa */ }
@@ -117,18 +131,20 @@
   function html() {
     const { S, esc, ic, n1 } = ctx;
     const total = totalGeral();
-    const bancas = somaPor('banca').sort((a, b) => b[1] - a[1]);
+    const bancas = somaPor('banca').sort((a, b) => b[1].questoes - a[1].questoes);
     const anos = somaPor('ano').sort((a, b) => b[0] - a[0]);
     const materias = Object.keys(S.materias || {}).sort().map(m => [m, S.materias[m].questoes]);
     const cabeca = `<section class="faixa amarela"><div class="pilha"><h1>Bancas anteriores</h1><p>Questões reais de provas já aplicadas — Cebraspe, FGV, Vunesp, FCC e outras — com gabarito oficial comentado. ${total ? `<b>${n1(total, 'questão', 'questões')}</b> de ${n1(provas().length, 'prova', 'provas')}.` : ''}</p></div></section>`;
 
-    if (!total) {
+    if (!provas().length) {
       return cabeca + `<section class="faixa"><div class="vazio"><h3>As provas anteriores estão chegando</h3><p class="cinza">Estamos cadastrando questões reais com gabarito oficial. Enquanto isso, treine pelas questões inéditas.</p><a class="bt sol" href="#questoes">Ver questões</a></div></section>`;
     }
 
-    const cartoes = provas().map(p => `<article class="cartao"><div class="miolo"><span class="selo">${esc(p.banca)} · ${esc(p.ano)}</span><h3>${esc(p.orgao)}</h3><span class="cinza">${esc(p.cargo)}</span><span class="peq cinza">${n1(p.total, 'questão', 'questões')} · gabarito oficial</span>${liberado()
+    const cartoes = provas().map(p => `<article class="cartao"><div class="miolo"><span class="selo">${esc(p.banca)} · ${esc(p.ano)}</span>${p.exclusivo ? `<span class="selo preto">PDF exclusivo</span>` : ''}<h3>${esc(p.orgao)}</h3><span class="cinza">${esc(p.cargo)}</span><span class="peq cinza">${p.exclusivo
+      ? 'Prova e gabarito em PDF, só no plano Total'
+      : `${n1(p.total, 'questão', 'questões')} · gabarito oficial`}</span>${liberado() && !p.exclusivo
       ? `<button class="sol" data-bancas="prova" data-orgao="${esc(p.orgao)}" data-cargo="${esc(p.cargo)}" data-banca="${esc(p.banca)}" data-ano="${esc(p.ano)}">Resolver prova</button>`
-      : `<span class="selo">${ic('cadeado', 14)}Plano Total</span>`}${botoesPdf(p, esc, ic, true)}</div></article>`).join('');
+      : liberado() ? '' : `<span class="selo">${ic('cadeado', 14)}Plano Total</span>`}${botoesPdf(p, esc, ic, true)}</div></article>`).join('');
 
     if (!liberado()) {
       // vitrine: contagem + quais provas existem + CTA; nada de enunciado/alternativa
@@ -150,10 +166,28 @@
     </section>`;
   }
 
+  /* Lista completa (com provas só de PDF) vem da RPC bancas_lista; a tela
+     abre com S.provas e repinta quando a lista chega. Sem a RPC (migration
+     não rodada), fica como estava. */
+  async function carregarLista() {
+    if (!ctx.api) return;
+    try {
+      const lista = await ctx.api('bancasLista', {});
+      if (!Array.isArray(lista)) return;
+      listaCompleta = lista;
+      const raiz = document.querySelector('#bancas-raiz');
+      if (raiz) {
+        raiz.innerHTML = html();
+        if (liberado()) carregarLegendas();
+      }
+    } catch { /* mantém S.provas */ }
+  }
+
   function tela(contexto) {
     ctx = contexto;
     if (contexto.api) depsPdf = { api: contexto.api, avisar: contexto.avisar };
-    const saida = html();
+    const saida = `<div id="bancas-raiz">${html()}</div>`;
+    setTimeout(carregarLista, 0);
     if (liberado()) setTimeout(carregarLegendas, 0);
     return saida;
   }
@@ -183,5 +217,5 @@
     ctx.estudar({ origem: 'provas', orgao: b.dataset.orgao, cargo: b.dataset.cargo, banca: b.dataset.banca, ano: b.dataset.ano });
   });
 
-  window.BizuBancas = { tela, botoesQuestao, baixar, _filtros: F, _total: totalGeral, _liberado: liberado, _tipoDe: tipoDe };
+  window.BizuBancas = { tela, botoesQuestao, baixar, _filtros: F, _total: totalGeral, _liberado: liberado, _tipoDe: tipoDe, _provas: provas, _definirLista: l => { listaCompleta = l; } };
 })();

@@ -441,6 +441,7 @@ const telas = {
       ADM.metricas = abaAdmin === 'visao' ? await api('adminMetricas').catch(() => null) : ADM.metricas;
       if (abaAdmin === 'visitas') ADM.visitasIp = await api('adminVisitasIp', { dias: ADM.diasVisitas || 30, busca: ADM.buscaIp || '' }).catch(() => null);
       if (abaAdmin === 'pedidos') ADM.pagMetricas = await api('adminPagamentosMetricas', ADM.periodoPag || {}).catch(() => null);
+      if (abaAdmin === 'provaspdf') ADM.provasPdf = await api('adminProvasPdf').catch(() => null);
       return `${BizuAdmin.topo(esc)}<section class="faixa"><div class="guias adm-guias" style="margin-top:0">${BizuAdmin.abas(abaAdmin, ADM.pedidos.length, esc)}</div>${admin[abaAdmin]()}</section>`;
     }
     const n = ADM.numeros;
@@ -458,6 +459,7 @@ const admin = {
   noticias: () => { const x = editando; if (!x) return `<button class="sol" data-c="editar" data-k="noticias">Escrever notícia</button><div style="margin-top:12px">${S.noticias.map(i => linhaAdmin('noticias', i, i.titulo, quando(i.t))).join('') || '<p>Nenhuma notícia ainda.</p>'}</div>`;
     return `<form data-f="guardar" data-k="noticias" style="max-width:760px"><h2>${x.id ? 'Editar notícia' : 'Nova notícia'}</h2>${campo('titulo', 'Título', x.titulo, 'required maxlength="160"')}${campo('resumo', 'Resumo, aparece no cartão', x.resumo, 'maxlength="300"')}<label>Texto<textarea id="c-texto" name="texto" rows="12" required>${esc(x.texto)}</textarea></label><p class="peq cinza">Deixe uma linha em branco entre os parágrafos. Para criar um subtítulo, comece a linha com ##.</p><div class="duas"><label>Foto do cartão<select id="c-foto" name="foto">${opcoes([...K.carreiras.map(c => [c.id, c.nome]), ...Object.entries(K.materias).filter(([, v]) => !K.carreiras.some(c => c.id === v)).map(([m, v]) => [v, m])], x.foto, 'Sem foto')}</select></label><label>Ou envie uma imagem para a matéria<input id="c-imagem" type="file" accept="image/*" data-m="imagem"></label></div><div id="mini-imagem">${x.imagem ? `<img src="${esc(x.imagem)}" alt="Imagem escolhida">` : ''}</div>${campo('fonte', 'Link da fonte (opcional)', x.fonte, 'type="url"')}${pe.replace('>Salvar<', '>Publicar<')}</form>`; },
 visitas: () => window.BizuAdmin ? BizuAdmin.montarVisitas(ADM.visitasIp, { esc, reais, quando }) : '<p>Visitas e IPs</p>',
+  provaspdf: () => window.BizuAdmin ? BizuAdmin.montarProvasPdf(ADM.provasPdf, ADM.editandoProvaPdf, { esc }) : '<p>Provas anteriores</p>',
 pedidos: () => { const g = ADM.pagamento, FORMA = { pix: 'Pix', cartao: 'Cartão', auto: 'Renovação' }, n = ADM.numeros, NOMES = { MP_ACCESS_TOKEN: 'Access Token', MP_PUBLIC_KEY: 'Public Key', MP_WEBHOOK_SECRET: 'Assinatura secreta dos avisos', SITE_URL: 'Endereço do site com https' };
     return `${window.BizuAdmin ? BizuAdmin.montarPagamentos(ADM.pagMetricas, { esc, reais, quando }) : ''}<div class="numeros" style="margin-bottom:26px"><div><b>${reais(n.recebido)}</b>recebido em 30 dias</div><div><b>${n.renovacoes}</b>${n.renovacoes === 1 ? 'renovação automática ativa' : 'renovações automáticas ativas'}</div></div>
     <div class="caixa pilha" style="margin-bottom:28px"><h2>Mercado Pago ${g.ativo ? `<span class="selo ok">${g.teste ? 'Ligado em modo de teste' : 'Ligado'}</span>` : '<span class="selo nao">Falta configurar</span>'}</h2>${g.itens ? `<ul class="config-mp">${Object.entries(g.itens).map(([k, v]) => `<li class="${v ? 'cv' : 'cx'}">${ic(v ? 'certo' : 'x')}<span>${NOMES[k]} <code>${k}</code></span></li>`).join('')}</ul>` : ''}${g.ativo ? `<p class="cinza">${g.ultimoAviso ? 'Último aviso recebido em ' + new Date(g.ultimoAviso).toLocaleString('pt-BR') + '.' : 'Nenhum aviso recebido desde que o site ligou.'}</p>` : '<p class="cinza">Coloque os itens que faltam nas variáveis de ambiente da hospedagem. O passo a passo está no README.</p>'}${g.endereco ? `<label>Endereço para cadastrar em Webhooks<code>${esc(g.endereco)}</code></label>` : ''}</div>
@@ -659,6 +661,11 @@ zoom: b => { leitor.zoom = Math.min(3, Math.max(1, leitor.zoom + +b.dataset.z));
   async bloquearIp(b) { if (!confirmar(b)) return; await api('adminBloquearIp', { ip: b.dataset.ip, bloquear: true }); avisar('IP bloqueado'); abrir(); },
   async desbloquearIp(b) { await api('adminBloquearIp', { ip: b.dataset.ip, bloquear: false }); avisar('IP desbloqueado'); abrir(); },
   periodoPagamentos: b => { const d = b.dataset.dias; ADM.periodoPag = d === 'tudo' ? { de: '2020-01-01' } : { de: new Date(Date.now() - (+d - 1) * 864e5).toISOString().slice(0, 10) }; abrir(); },
+  editarProvaPdf: b => { ADM.editandoProvaPdf = (ADM.provasPdf?.provas || []).find(p => p.id === b.dataset.id) || null; abrir().then(() => scrollTo(0, 0)); },
+  cancelarProvaPdf: () => { ADM.editandoProvaPdf = null; abrir(); },
+  async removerArquivoProva(b) { if (!confirmar(b)) return; await api('adminProvaRemoverArquivo', { id: b.dataset.id, qual: b.dataset.qual }); avisar('Arquivo removido'); abrir(); },
+  async excluirProvaPdf(b) { if (!confirmar(b)) return; await api('adminProvaExcluir', { id: b.dataset.id }); ADM.editandoProvaPdf = null; avisar('Prova excluída (questões continuam no banco)'); abrir(); },
+  baixarProvaPdf: b => window.BizuBancas?.baixar({ banca: b.dataset.banca, orgao: b.dataset.orgao, cargo: b.dataset.cargo, ano: Number(b.dataset.ano) || null }, b.dataset.qual, { api, avisar }),
   exportarCsvPagamentos: () => { const csv = BizuAdmin.csvPagamentos(ADM.pagMetricas?.transacoes || []); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' })); a.download = 'pagamentos-bizu.csv'; a.click(); URL.revokeObjectURL(a.href); },
   editar: async b => { if (b.dataset.k === 'questoes') { editando = b.dataset.id ? { ...await api('verQuestao', { id: b.dataset.id }) } : {}; return abrir().then(() => scrollTo(0, 0)); } if (b.dataset.k === 'noticias') { editando = b.dataset.id ? { ...await api('noticia', { id: b.dataset.id }) } : {}; return abrir().then(() => scrollTo(0, 0)); } const l = S[b.dataset.k]; editando = l.find(x => x.id === b.dataset.id) || {}; abrir().then(() => scrollTo(0, 0)); },
   async apagarItem(b) { if (!confirmar(b)) return; await api('apagar', { colecao: b.dataset.k, id: b.dataset.id }); await recarregar(); abrir(); },
@@ -709,6 +716,23 @@ salvarCaderno: async d => { const r = await api('criarCaderno', { nome: d.nome, 
     const qs = PROVAS.lerQuestoes(await linhasDoPdf(a, true)); if (!qs.length) throw new Error('Não encontrei questões numeradas neste PDF.');
     const gabs = PROVAS.lerGabaritos(g ? await linhasDoPdf(g, false) : d.textoGabarito.split('\n')); PV = { ...pv, qs, gabs }; porGabarito(0); await abrir(); scrollTo(0, 0); if (!gabs.length) avisar('Não achei o gabarito. Informe em cada questão.'); },
   configurar: async d => { await api('configurar', d); await recarregar(); avisar('Configurações salvas'); },
+  provaPdfSalvar: async (d, f) => {
+    const fd = new FormData(f);
+    for (const qual of ['prova', 'gabarito']) {
+      const arq = fd.get(qual);
+      if (arq && arq.size) {
+        if (arq.size > 30 * 1024 * 1024) throw new Error(`O PDF ${qual === 'prova' ? 'da prova' : 'do gabarito'} passa de 30 MB. Comprima e tente de novo.`);
+        if (!/pdf$/i.test(arq.name) && arq.type !== 'application/pdf') throw new Error('Envie arquivos PDF.');
+      } else fd.delete(qual);
+    }
+    if (!fd.get('id') && !fd.get('prova') && !fd.get('gabarito') && !d.provaUrl.trim() && !d.gabaritoUrl.trim()) {
+      throw new Error('Envie o PDF da prova ou do gabarito (ou cole o link oficial).');
+    }
+    avisar('Enviando…');
+    await api('adminProvaSalvar', { formData: fd });
+    ADM.editandoProvaPdf = null;
+    await abrir(); avisar('Prova publicada na seção Bancas anteriores');
+  },
   importar: async d => {
     const linhas = lerPlanilha(d.linhas).map(c => { c = c.map(x => x.trim()); const alt = c.slice(6, 11), ce = !alt.some(Boolean), g = (c[11] || '').toUpperCase()[0]; return { materia: c[0], assunto: c[1], banca: c[2], orgao: c[3], ano: c[4], enunciado: c[5], alternativas: alt, tipo: ce ? 'CE' : 'ME', gabarito: g ? (ce ? 'CE' : LETRAS).indexOf(g) : -1, comentario: c[12], premium: /^s/i.test(c[13] || '') }; });
     const r = await api('importar', { linhas }); await recarregar(); abaAdmin = 'questoes'; await abrir(); avisar(`${n1(r.total, 'questão importada', 'questões importadas')}`);

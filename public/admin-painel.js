@@ -29,6 +29,7 @@
   var ABAS = [
     ['visao', 'Visão geral'],
     ['questoes', 'Questões'],
+    ['provaspdf', 'Provas anteriores'],
     ['aulas', 'Aulas'],
     ['concursos', 'Editais'],
     ['noticias', 'Notícias'],
@@ -38,6 +39,7 @@
     ['config', 'Configurações'],
   ];
   var ABA_DA_TELA = { prova: 'questoes', importar: 'questoes' };
+  // provaspdf = PDFs de provas anteriores (upload exclusivo do admin)
 
   function abas(abaAtual, pedidosAguardando, esc) {
     esc = esc || escPadrao;
@@ -304,6 +306,93 @@
     return linhas.map(function (l) { return l.map(cel).join(';'); }).join('\n');
   }
 
+
+  /* ---------- Provas anteriores: PDFs enviados pelo admin ----------
+     Formulário "Nova prova anterior" + lista com origem de cada PDF
+     (upload do admin ou link oficial). Os arquivos vão para o bucket
+     privado pela Edge Function provas-anteriores; aqui é só a tela.
+     L = resposta de api('adminProvasPdf') ({provas:[...]}) ou null;
+     editando = prova em edição (preenche o formulário) ou null. */
+  var tamanhoMb = function (bytes) {
+    return bytes ? (bytes / 1048576).toFixed(1).replace('.', ',') + ' MB' : '';
+  };
+  function origemPdf(rotulo, pdf, id, qual, esc) {
+    var texto = !pdf || !pdf.origem ? 'sem arquivo'
+      : pdf.origem === 'upload'
+        ? 'upload seu' + (pdf.nome ? ' · ' + pdf.nome : '') +
+          (pdf.tamanho ? ' · ' + tamanhoMb(pdf.tamanho) : '')
+        : 'link oficial';
+    return '<span class="peq cinza">' + rotulo + ': ' + esc(texto) + '</span>' +
+      (pdf && pdf.origem
+        ? ' <button class="liso mini" data-c="removerArquivoProva" data-id="' + esc(id) +
+          '" data-qual="' + qual + '">Remover</button>'
+        : '');
+  }
+  function montarProvasPdf(L, editando, aj) {
+    aj = aj || {}; var esc = aj.esc || escPadrao;
+    if (!L) return '<div class="caixa adm-bloco"><h2>Provas anteriores (PDF)</h2>' +
+      '<p class="cinza">Ainda não ligado: rode a migration-provas-anteriores-upload.sql ' +
+      'e publique a Edge Function <code>provas-anteriores</code>.</p></div>';
+    var x = editando || {};
+    var campoP = function (nome, rotulo, valor, mais) {
+      return '<label>' + rotulo + '<input name="' + nome + '" value="' +
+        esc(valor == null ? '' : valor) + '" ' + (mais || '') + '></label>';
+    };
+    var form = '<form data-f="provaPdfSalvar" style="max-width:760px">' +
+      '<h2>' + (x.id ? 'Editar prova anterior' : 'Nova prova anterior') + '</h2>' +
+      '<p class="cinza">Suba o PDF da prova e o do gabarito: eles ficam guardados ' +
+      'no site, exclusivos do plano Total (o aluno baixa por link temporário). ' +
+      'Se a prova já tiver questões cadastradas com a mesma banca, órgão, cargo e ano, ' +
+      'o PDF entra no mesmo cartão. Sem questões, vira um cartão “PDF exclusivo”.</p>' +
+      '<input type="hidden" name="id" value="' + esc(x.id || '') + '">' +
+      '<div class="duas">' +
+      campoP('banca', 'Banca', x.banca, 'required placeholder="Ex.: Vunesp"') +
+      campoP('orgao', 'Órgão', x.orgao, 'required placeholder="Ex.: PM SP"') +
+      campoP('cargo', 'Cargo', x.cargo, 'placeholder="Ex.: Soldado"') +
+      campoP('ano', 'Ano', x.ano, 'type="number" min="1990" max="2100" required') +
+      campoP('tipo', 'Tipo/caderno (opcional)', x.tipo, 'placeholder="Ex.: Tipo 1"') +
+      '</div>' +
+      '<div class="duas">' +
+      '<label>PDF da prova (máx. 30 MB)<input name="prova" type="file" accept="application/pdf"></label>' +
+      '<label>PDF do gabarito (máx. 30 MB)<input name="gabarito" type="file" accept="application/pdf"></label>' +
+      '</div>' +
+      '<div class="duas">' +
+      campoP('provaUrl', 'ou link oficial da prova', x.prova && x.prova.url, 'type="url" placeholder="https://"') +
+      campoP('gabaritoUrl', 'ou link oficial do gabarito', x.gabarito && x.gabarito.url, 'type="url" placeholder="https://"') +
+      '</div>' +
+      (x.id ? '<p class="peq cinza">Para trocar um arquivo, escolha o PDF novo e salve. ' +
+        'Sem escolher nada, o arquivo atual continua.</p>' : '') +
+      '<p class="erro" role="alert"></p>' +
+      '<div class="linha"><button class="sol">' +
+      (x.id ? 'Salvar prova' : 'Publicar prova exclusiva') + '</button>' +
+      (x.id ? '<button type="button" class="liso" data-c="cancelarProvaPdf">Cancelar</button>' : '') +
+      '</div></form>';
+    var lista = (L.provas || []).map(function (p) {
+      return '<div class="item"><span><b>' + esc(p.orgao) + '</b> · ' + esc(p.banca) +
+        ' · ' + esc(p.ano) + (p.tipo ? ' · ' + esc(p.tipo) : '') +
+        '<br><span class="peq cinza">' + esc(p.cargo || 'cargo não informado') + ' · ' +
+        (p.questoes ? num(p.questoes) + ' questões cadastradas' : 'só PDF (cartão exclusivo)') +
+        '</span><br>' + origemPdf('Prova', p.prova, p.id, 'prova', esc) +
+        '<br>' + origemPdf('Gabarito', p.gabarito, p.id, 'gabarito', esc) +
+        '</span><span class="linha">' +
+        '<button class="mini" data-c="baixarProvaPdf" data-banca="' + esc(p.banca) +
+        '" data-orgao="' + esc(p.orgao) + '" data-cargo="' + esc(p.cargo) +
+        '" data-ano="' + esc(p.ano) + '" data-qual="prova">Ver prova</button>' +
+        '<button class="mini" data-c="baixarProvaPdf" data-banca="' + esc(p.banca) +
+        '" data-orgao="' + esc(p.orgao) + '" data-cargo="' + esc(p.cargo) +
+        '" data-ano="' + esc(p.ano) + '" data-qual="gabarito">Ver gabarito</button>' +
+        '<button class="mini" data-c="editarProvaPdf" data-id="' + esc(p.id) + '">Editar</button>' +
+        '<button class="liso mini" data-c="excluirProvaPdf" data-id="' + esc(p.id) + '">Excluir</button>' +
+        '</span></div>';
+    }).join('');
+    return form +
+      '<div class="caixa adm-bloco"><h2>Provas com PDF (' + num((L.provas || []).length) + ')</h2>' +
+      '<div style="margin-top:10px">' +
+      (lista || '<p class="cinza">Nenhuma prova ainda. Suba a primeira no formulário acima.</p>') +
+      '</div><p class="peq cinza" style="margin-top:10px">Excluir apaga o cartão e os PDFs enviados; ' +
+      'as questões já cadastradas continuam no banco.</p></div>';
+  }
+
   /* ---------- visita da sessão (IP capturado no servidor) ---------- */
   function idVisitante() {
     try {
@@ -339,6 +428,7 @@
     ABAS: ABAS, abas: abas, topo: topo, montar: montar,
     grafico: grafico, registrarVisita: registrarVisita,
     montarVisitas: montarVisitas, montarPagamentos: montarPagamentos,
+    montarProvasPdf: montarProvasPdf,
     csvPagamentos: csvPagamentos,
   };
 })();

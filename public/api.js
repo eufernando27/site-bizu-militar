@@ -176,13 +176,30 @@ async function api(acao, corpo = {}) {
     if (acao === 'adminVisitasIp') return rpcNome('admin_visitas_ip', { p_dias: corpo.dias || 30, p_busca: corpo.busca || '', p_limite: corpo.limite || 100 });
     if (acao === 'adminBloquearIp') return rpcNome('admin_bloquear_ip', { p_ip: corpo.ip, p_bloquear: corpo.bloquear !== false, p_motivo: corpo.motivo || null });
     if (acao === 'adminPagamentosMetricas') return rpcNome('admin_pagamentos_metricas', { p_de: corpo.de || null, p_ate: corpo.ate || null });
-    // PDFs de bancas anteriores (migration-bancas-pdfs.sql): a RPC confere
-    // Total/admin no servidor antes de devolver as URLs oficiais
-    if (acao === 'bancasPdfs') return rpcNome('bancas_pdfs', {
-      p_banca: corpo.banca || null, p_orgao: corpo.orgao || null,
-      p_cargo: corpo.cargo || null, p_ano: corpo.ano || null,
-      p_questao: corpo.questao || null,
-    });
+    // PDFs de bancas anteriores: a Edge Function provas-anteriores confere
+    // Total/admin no servidor e devolve link oficial ou URL assinada (10 min)
+    // do upload do admin. Se ela ainda não foi publicada, cai na RPC antiga
+    // bancas_pdfs (só links oficiais) — erro de plano/login não cai.
+    if (acao === 'bancasPdfs') {
+      try {
+        return await invocar('provas-anteriores', { acao: 'pdfs', ...corpo });
+      } catch (e) {
+        if (e.codigo === 'plano' || e.codigo === 'entrar') throw e;
+        return rpcNome('bancas_pdfs', {
+          p_banca: corpo.banca || null, p_orgao: corpo.orgao || null,
+          p_cargo: corpo.cargo || null, p_ano: corpo.ano || null,
+          p_questao: corpo.questao || null,
+        });
+      }
+    }
+    // Cartões da seção (questões + provas só com PDF), sem URL/caminho
+    if (acao === 'bancasLista') return rpcNome('bancas_lista', {});
+    // Admin: subir/listar/remover PDFs de provas anteriores
+    // (migration-provas-anteriores-upload.sql + Edge Function acima)
+    if (acao === 'adminProvasPdf') return invocar('provas-anteriores', { acao: 'listar' });
+    if (acao === 'adminProvaSalvar') return invocar('provas-anteriores', corpo.formData);
+    if (acao === 'adminProvaRemoverArquivo') return invocar('provas-anteriores', { acao: 'removerArquivo', id: corpo.id, qual: corpo.qual });
+    if (acao === 'adminProvaExcluir') return invocar('provas-anteriores', { acao: 'excluir', id: corpo.id });
     // visita vai pela Edge Function (IP capturado no servidor); se ela ainda
     // não estiver publicada, cai na RPC antiga (conta sem IP)
     if (acao === 'registrarVisita') {
