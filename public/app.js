@@ -12,7 +12,7 @@ const ic = (n, t = 20, cheio) => `<svg width="${t}" height="${t}" viewBox="0 0 2
 let S = null, vez = 0;                                   // S = dados gerais do site
 let F = {}, ids = [], pos = 0, Q = null, pediu = false;  // filtros e questão aberta
 let CAV = null;  // pedido em montagem no Assistente Caveira
-let tipoAula = '', buscaAula = '', abaEdital = 'abertos', grupoEdital = '', abaAdmin = 'visao', ADM = null, editando = null, PV = {}, periodo = 'mensal';
+let tipoAula = '', buscaAula = '', abaEdital = 'abertos', grupoEdital = '', abaAdmin = 'visao', ADM = null, editando = null, PV = {}, periodo = 'mensal', mostrarRecentesVisitas = 10;
 const avisar = m => { const a = $('#aviso'); a.textContent = m; clearTimeout(avisar.t); avisar.t = setTimeout(() => a.textContent = '', 3800); };
 const recarregar = async () => { S = await api('inicio'); if (CAV && CAV.usuario !== S.eu?.id) CAV = null; moldura(); };
 addEventListener('bizu-foto-mudou', e => { if (S?.eu) S.eu.foto = e.detail.foto; }); // foto-perfil.js salvou/removeu
@@ -432,7 +432,7 @@ const telas = {
   /* ---------- administração ---------- */
   async admin() {
     if (!S.eu?.admin) return `<section class="faixa"><div class="vazio"><h2>Área do administrador</h2><a class="bt" href="#entrar">Entrar</a></div></section>`;
-    ADM = await api('admin');
+    ADM = { ...ADM, ...await api('admin') }; // preserva busca/período/estado das abas entre re-renders
     // Painel admin (admin-painel.js): faixa escura, abas e dashboard de
     // métricas; as telas de edição abaixo continuam as mesmas. Se o módulo
     // não carregar, volta a casca antiga. Métricas falhando (migration não
@@ -458,7 +458,7 @@ const admin = {
     : `<div class="bloco linha"><button class="sol" data-c="novaNoticia">Escrever notícia</button><span class="cinza">${n1(ADM.numeros.questoes, 'questão', 'questões')} · ${n1(ADM.numeros.respostas, 'resposta', 'respostas')} · ${n1(ADM.numeros.noticias, 'notícia', 'notícias')}</span></div>`,
   noticias: () => { const x = editando; if (!x) return `<button class="sol" data-c="editar" data-k="noticias">Escrever notícia</button><div style="margin-top:12px">${S.noticias.map(i => linhaAdmin('noticias', i, i.titulo, quando(i.t))).join('') || '<p>Nenhuma notícia ainda.</p>'}</div>`;
     return `<form data-f="guardar" data-k="noticias" style="max-width:760px"><h2>${x.id ? 'Editar notícia' : 'Nova notícia'}</h2>${campo('titulo', 'Título', x.titulo, 'required maxlength="160"')}${campo('resumo', 'Resumo, aparece no cartão', x.resumo, 'maxlength="300"')}<label>Texto<textarea id="c-texto" name="texto" rows="12" required>${esc(x.texto)}</textarea></label><p class="peq cinza">Deixe uma linha em branco entre os parágrafos. Para criar um subtítulo, comece a linha com ##.</p><div class="duas"><label>Foto do cartão<select id="c-foto" name="foto">${opcoes([...K.carreiras.map(c => [c.id, c.nome]), ...Object.entries(K.materias).filter(([, v]) => !K.carreiras.some(c => c.id === v)).map(([m, v]) => [v, m])], x.foto, 'Sem foto')}</select></label><label>Ou envie uma imagem para a matéria<input id="c-imagem" type="file" accept="image/*" data-m="imagem"></label></div><div id="mini-imagem">${x.imagem ? `<img src="${esc(x.imagem)}" alt="Imagem escolhida">` : ''}</div>${campo('fonte', 'Link da fonte (opcional)', x.fonte, 'type="url"')}${pe.replace('>Salvar<', '>Publicar<')}</form>`; },
-visitas: () => window.BizuAdmin ? BizuAdmin.montarVisitas(ADM.visitasIp, { esc, reais, quando }) : '<p>Visitas e IPs</p>',
+visitas: () => window.BizuAdmin ? BizuAdmin.montarVisitas(ADM.visitasIp, { esc, reais, quando, mostrarRecentes: mostrarRecentesVisitas }) : '<p>Visitas e IPs</p>',
   provaspdf: () => window.BizuAdmin ? BizuAdmin.montarProvasPdf(ADM.provasPdf, ADM.editandoProvaPdf, { esc }) : '<p>Provas anteriores</p>',
 pedidos: () => { const g = ADM.pagamento, FORMA = { pix: 'Pix', cartao: 'Cartão', auto: 'Renovação' }, n = ADM.numeros, NOMES = { MP_ACCESS_TOKEN: 'Access Token', MP_PUBLIC_KEY: 'Public Key', MP_WEBHOOK_SECRET: 'Assinatura secreta dos avisos', SITE_URL: 'Endereço do site com https' };
     return `${window.BizuAdmin ? BizuAdmin.montarPagamentos(ADM.pagMetricas, { esc, reais, quando }) : ''}<div class="numeros" style="margin-bottom:26px"><div><b>${reais(n.recebido)}</b>recebido em 30 dias</div><div><b>${n.renovacoes}</b>${n.renovacoes === 1 ? 'renovação automática ativa' : 'renovações automáticas ativas'}</div></div>
@@ -656,8 +656,10 @@ zoom: b => { leitor.zoom = Math.min(3, Math.max(1, leitor.zoom + +b.dataset.z));
   repetirMateria: b => { const i = +b.dataset.i, o = PV.qs[i], m = o.materia, antes = o.antes ?? ''; if (!m) return avisar('Escreva a matéria primeiro'); let n = 0; for (let k = i; k < PV.qs.length; k++) { const q = PV.qs[k]; if (k > i && q.materia && q.materia !== antes && q.materia !== m) break; q.materia = m; n++; if (q.problema === 'Escolha a matéria') { q.problema = ''; q.usar = true; } } $('#revisao').innerHTML = PV.qs.map(revisaoHTML).join(''); $('#n-usar').textContent = PV.qs.filter(q => q.usar).length; avisar(`Matéria aplicada em ${n1(n, 'questão', 'questões')}`); },
   async salvarProva(b) { const l = PV.qs.filter(q => q.usar); if (!l.length) return avisar('Selecione pelo menos uma questão'); const falta = l.find(q => !q.materia || q.gabarito < 0); if (falta) return avisar(`Complete a matéria e o gabarito da questão ${falta.numero}`); b.disabled = true; try { const r = await api('importar', { linhas: l.map(({ usar, problema, anulada, ...q }) => ({ ...q, banca: PV.banca, orgao: PV.orgao, cargo: PV.cargo, ano: PV.ano, premium: $('#prova-premium').checked, inedita: false })) }); PV = {}; await recarregar(); abaAdmin = 'questoes'; await abrir(); avisar(`${n1(r.total, 'questão salva', 'questões salvas')}${r.repetidas ? `, ${r.repetidas} já existiam` : ''}`); } finally { b.disabled = false; } },
   abaAdmin: b => { abaAdmin = b.dataset.k; editando = null; abrir(); }, cancelar: () => { editando = null; abrir(); },
-  buscarIp: () => { ADM.buscaIp = document.querySelector('#busca-ip')?.value || ''; abrir(); },
-  periodoVisitas: b => { ADM.diasVisitas = +b.dataset.dias; abrir(); },
+  buscarIp: () => { ADM.buscaIp = document.querySelector('#busca-ip')?.value || ''; mostrarRecentesVisitas = 10; abrir(); },
+  periodoVisitas: b => { ADM.diasVisitas = +b.dataset.dias; mostrarRecentesVisitas = 10; abrir(); },
+  verMaisVisitas: () => { mostrarRecentesVisitas += 20; abrir(); },
+  mostrarMenosVisitas: () => { mostrarRecentesVisitas = 10; abrir(); },
   async bloquearIp(b) { if (!confirmar(b)) return; await api('adminBloquearIp', { ip: b.dataset.ip, bloquear: true }); avisar('IP bloqueado'); abrir(); },
   async desbloquearIp(b) { await api('adminBloquearIp', { ip: b.dataset.ip, bloquear: false }); avisar('IP desbloqueado'); abrir(); },
   periodoPagamentos: b => { const d = b.dataset.dias; ADM.periodoPag = d === 'tudo' ? { de: '2020-01-01' } : { de: new Date(Date.now() - (+d - 1) * 864e5).toISOString().slice(0, 10) }; abrir(); },

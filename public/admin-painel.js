@@ -188,6 +188,17 @@
 
   /* ---------- Visitas e IPs (migration-admin-ip-pagamentos.sql) ---------- */
   var dataHora = function (t) { return t ? new Date(t).toLocaleString('pt-BR') : '—'; };
+  // hora curta pra linha compacta: relativa se recente, senão dd/mm hh:mm
+  var horaCurta = function (t) {
+    if (!t) return '—';
+    var d = new Date(t), min = Math.floor((Date.now() - d.getTime()) / 60000);
+    if (min < 1) return 'agora';
+    if (min < 60) return 'há ' + min + ' min';
+    if (min < 1440) return 'há ' + Math.floor(min / 60) + 'h';
+    if (min < 10080) return 'há ' + Math.floor(min / 1440) + 'd';
+    return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' ' +
+      d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  };
   var ouTraco = function (v, fmt) { return v == null ? '—' : fmt(v); };
 
   function montarVisitas(V, aj) {
@@ -205,14 +216,28 @@
         '<button class="mini" data-c="' + (x.bloqueado ? 'desbloquearIp' : 'bloquearIp') +
         '" data-ip="' + esc(x.ip) + '">' + (x.bloqueado ? 'Desbloquear' : 'Bloquear') + '</button></div>';
     }).join('');
-    var recentes = (V.recentes || []).map(function (x) {
-      return '<div class="item"><span><b>' + esc(x.ip || 'sem IP (antiga)') + '</b>' +
+    // histórico abreviado: últimas 10 por padrão, "Ver mais" expande +20
+    var todasRecentes = V.recentes || [];
+    var mostrar = Math.max(10, aj.mostrarRecentes || 10);
+    var recentes = todasRecentes.slice(0, mostrar).map(function (x) {
+      var quem = x.email ? (x.nome || x.email) : 'visitante';
+      var detalhe = dataHora(x.t) + (x.email ? ' · ' + x.email : '') +
+        ' · ' + ([x.cidade, x.pais].filter(Boolean).join(', ') || 'local não informado');
+      return '<div class="item" title="' + esc(detalhe) + '"><span><b>' + esc(x.ip || 'sem IP (antiga)') + '</b>' +
         (x.bloqueado ? ' <span class="selo nao">Bloqueado</span>' : '') +
-        '<br><span class="peq cinza">#' + esc(x.pagina) + ' · ' +
-        esc([x.cidade, x.pais].filter(Boolean).join(', ') || 'local —') +
-        (x.email ? ' · ' + esc(x.nome || '') + ' (' + esc(x.email) + ')' : ' · visitante') +
-        '</span></span><span class="peq cinza">' + dataHora(x.t) + '</span></div>';
+        ' <span class="peq cinza">#' + esc(x.pagina) + ' · ' + esc(quem) + '</span></span>' +
+        '<span class="peq cinza">' + horaCurta(x.t) + '</span></div>';
     }).join('');
+    var rodapeRecentes = todasRecentes.length > 10
+      ? '<div class="linha" style="margin-top:10px;align-items:center">' +
+        '<span class="peq cinza">Mostrando ' + Math.min(mostrar, todasRecentes.length) +
+        ' de ' + todasRecentes.length + (todasRecentes.length >= 100 ? ' mais recentes' : '') + '</span>' +
+        (mostrar < todasRecentes.length
+          ? '<button class="mini" data-c="verMaisVisitas">Ver mais</button>' : '') +
+        (mostrar > 10
+          ? '<button class="mini" data-c="mostrarMenosVisitas">Mostrar menos</button>' : '') +
+        '</div>'
+      : '';
     var bloqueados = (V.bloqueados || []).map(function (x) {
       return '<div class="item"><span><b>' + esc(x.ip) + '</b><br><span class="peq cinza">' +
         esc(x.motivo || 'sem motivo') + ' · ' + dataHora(x.t) + '</span></span>' +
@@ -236,7 +261,8 @@
       '<div><h2>IPs bloqueados</h2><div style="margin-top:10px">' +
         (bloqueados || '<p class="cinza">Nenhum IP bloqueado.</p>') + '</div></div></div>' +
       '<div class="caixa adm-bloco"><h2>Visitas recentes</h2><div style="margin-top:10px">' +
-        (recentes || '<p class="cinza">Nenhuma visita no período/busca.</p>') + '</div></div>';
+        (recentes || '<p class="cinza">Nenhuma visita no período/busca.</p>') + '</div>' +
+        rodapeRecentes + '</div>';
   }
 
   /* ---------- Métricas de pagamento (hoje fonte: Mercado Pago) ---------- */
