@@ -90,8 +90,12 @@ const cavResumo = p => {
 const cavContador = st => !st ? '' : st.total ? 'Ilimitado no plano Total' : `Usos grátis restantes: ${st.usosRestantes}/2`;
 const cavFala = t => `<div class="cav-msg"><img src="img/logo-128.png" alt="" width="40" height="40"><p>${t}</p></div>`;
 const cavChip = (acao, valor, rotulo, ativo) => `<button type="button" class="chip" data-c="${acao}" data-id="${esc(valor)}" aria-pressed="${!!ativo}">${rotulo}</button>`;
-const cavHistoricoHTML = st => !st?.historico?.length ? '' : `<div class="bloco"><h2>Seus simulados do Caveira</h2><p class="cinza" style="margin:6px 0 10px">Reabrir um simulado já gerado não gasta uso.</p>${st.historico.map(h => { const p = h.pedido || {}, car = K.carreiras.find(c => c.id === p.carreira);
-  return `<div class="item"><img class="cav-mini" src="img/logo-128.png" alt="" width="36" height="36"><span><b>${esc(h.titulo || 'Simulado Caveira')}</b><br><span class="peq cinza">${quando(h.criadoEm)} · ${n1(h.total, 'questão', 'questões')}${car ? ' · ' + esc(car.nome) : p.materias?.length ? ' · ' + esc(p.materias.slice(0, 2).join(', ')) + (p.materias.length > 2 ? '…' : '') : ''}${p.banca ? ' · ' + esc(p.banca) : ''}${p.nivel ? ' · ' + NIVEL[p.nivel] : ''}${p.fonte === 'ia' ? ' · ✨ gerado por IA' : ''}</span></span>${h.cadernoId ? `<button class="sol mini" data-c="abrirCaderno" data-id="${esc(h.cadernoId)}" data-n="${esc(h.titulo || 'Simulado Caveira')}">Abrir</button><a class="bt mini" href="#caderno-${esc(h.cadernoId)}">Desempenho</a>` : ''}</div>`; }).join('')}</div>`;
+const cavHistoricoHTML = st => {
+  if (!st) return '';
+  if (!st.historico?.length) return `<div class="bloco"><h2>Seus simulados do Caveira</h2><p class="cinza" style="margin:6px 0 0">Nenhum simulado salvo por aqui. Gere um novo aqui em cima quando quiser — ele fica guardado nesta lista.</p></div>`;
+  return `<div class="bloco"><div class="cabeca" style="margin:0"><h2>Seus simulados do Caveira</h2>${st.historico.length > 1 ? '<button class="liso mini" data-c="cavExcluirSimulados">Excluir todos</button>' : ''}</div><p class="cinza" style="margin:6px 0 10px">Reabrir um simulado já gerado não gasta uso. Excluir tira o simulado e o caderno dele da sua lista — as questões continuam no banco.</p>${st.historico.map(h => { const p = h.pedido || {}, car = K.carreiras.find(c => c.id === p.carreira);
+  return `<div class="item"><img class="cav-mini" src="img/logo-128.png" alt="" width="36" height="36"><span><b>${esc(h.titulo || 'Simulado Caveira')}</b><br><span class="peq cinza">${quando(h.criadoEm)} · ${n1(h.total, 'questão', 'questões')}${car ? ' · ' + esc(car.nome) : p.materias?.length ? ' · ' + esc(p.materias.slice(0, 2).join(', ')) + (p.materias.length > 2 ? '…' : '') : ''}${p.banca ? ' · ' + esc(p.banca) : ''}${p.nivel ? ' · ' + NIVEL[p.nivel] : ''}${p.fonte === 'ia' ? ' · ✨ gerado por IA' : ''}</span></span>${h.cadernoId ? `<button class="sol mini" data-c="abrirCaderno" data-id="${esc(h.cadernoId)}" data-n="${esc(h.titulo || 'Simulado Caveira')}">Abrir</button><a class="bt mini" href="#caderno-${esc(h.cadernoId)}">Desempenho</a>` : ''}<button class="liso mini" data-c="cavExcluirSimulado" data-id="${esc(h.id)}" aria-label="Excluir ${esc(h.titulo || 'este simulado')}">Excluir</button></div>`; }).join('')}</div>`;
+};
 const cavPaywallHTML = st => `<div class="cav-paywall"><img src="img/logo-128.png" alt="" width="72" height="72"><h2>Seus 2 simulados grátis acabaram</h2><p>Você já usou os 2 simulados do Assistente Caveira da sua conta. No plano Total ele monta quantos você quiser, sem limite — e ainda libera questões exclusivas, cadernos e questões sem limite por dia.</p><div class="linha"><a class="bt sol" href="#planos">Conhecer o plano Total</a><a class="bt cav-claro" href="#questoes">Continuar nas questões</a></div></div>${cavHistoricoHTML(st)}`;
 
 /* interpretarPedido:inicio */
@@ -615,6 +619,28 @@ zoom: b => { leitor.zoom = Math.min(3, Math.max(1, leitor.zoom + +b.dataset.z));
   cavBanca: b => { CAV.pedido.banca = b.dataset.id; abrir(); },
   cavNivel: b => { CAV.pedido.nivel = +b.dataset.id; abrir(); },
   cavLimpar() { CAV.pedido = cavNovo().pedido; CAV.texto = ''; CAV.recado = ''; CAV.erro = ''; abrir(); },
+  async cavExcluirSimulado(b) {
+    if (!confirm('Excluir este simulado? Não dá pra desfazer. O caderno dele também sai da sua lista; as questões continuam no banco.')) return;
+    b.disabled = true;
+    try {
+      const r = await api('assistenteExcluirSimulado', { id: b.dataset.id });
+      if (F.caderno && r.cadernoId === F.caderno) F = {};
+      CAV.status = await api('assistenteStatus');
+      avisar('Simulado excluído');
+      abrir();
+    } catch (e) { b.disabled = false; throw e; }
+  },
+  async cavExcluirSimulados(b) {
+    if (!confirm('Excluir todos os seus simulados do Caveira? Não dá pra desfazer. Os cadernos deles também saem da sua lista; as questões continuam no banco.')) return;
+    if (!confirm('Tem certeza mesmo? Todos os simulados salvos serão excluídos.')) return;
+    b.disabled = true;
+    try {
+      const r = await api('assistenteExcluirSimulados');
+      CAV.status = await api('assistenteStatus');
+      avisar(r.excluidos ? `${n1(r.excluidos, 'simulado excluído', 'simulados excluídos')}` : 'Nenhum simulado para excluir');
+      abrir();
+    } catch (e) { b.disabled = false; throw e; }
+  },
   async cavGerar(b) {
     if (!CAV || CAV.gerando) return;
     CAV.gerando = true; CAV.erro = ''; b.disabled = true; b.textContent = 'Montando seu simulado…';

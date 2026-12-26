@@ -207,6 +207,10 @@ async function api(acao, corpo = {}) {
       catch { return rpcNome('registrar_visita', { p_visitante: corpo.visitante, p_pagina: corpo.pagina || 'inicio' }); }
     }
     if (acao === 'assistenteStatus') return rpcNome('assistente_status', {});
+    // Excluir simulado(s) do Caveira: só o dono, conferido no servidor
+    // (migration-caveira-excluir-simulados.sql)
+    if (acao === 'assistenteExcluirSimulado') return rpcNome('assistente_excluir_simulado', { p_id: corpo.id || '' });
+    if (acao === 'assistenteExcluirSimulados') return rpcNome('assistente_excluir_simulados', {});
     if (acao === 'assistenteGerar') return rpcNome('assistente_gerar', { pedido: corpo.pedido || {} });
     // IA do Caveira: Edge Function com a chave do Gemini só no servidor.
     // Sem chave/erro ela lança com codigo 'ia-sem-chave'/'ia-erro' e o
