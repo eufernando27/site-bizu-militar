@@ -1,8 +1,11 @@
-/* PROVAS OFICIAIS sugeridas ao administrador. Links dos sites das próprias bancas. */
+/* PROVAS OFICIAIS sugeridas ao administrador: só metadado (banca, órgão,
+   cargo, ano) para preencher a importação. Sem URLs de PDF aqui: o admin
+   baixa a prova do site da banca e envia o arquivo, ou cola o link na
+   tela de importação (URL pública no front vira atalho de download). */
 window.FONTES = [
-  { nome: 'PM SP, Soldado, 2022', banca: 'FGV', orgao: 'PM SP', cargo: 'Soldado PM de 2ª Classe', ano: 2022, prova: 'https://conhecimento.fgv.br/sites/default/files/concursos/soldado_pm_de_2a_classe_do_quadro_de_pracas_de_policia_militar_qppmcnm001_tipo_1.pdf', gabarito: 'https://conhecimento.fgv.br/sites/default/files/concursos/pmesp2022_gabarito_definitivo.pdf', dica: 'Escolha o gabarito do tipo 1.' },
-  { nome: 'PM CE, Soldado, 2025', banca: 'CEV/UECE', orgao: 'PM CE', cargo: 'Soldado', ano: 2025, prova: 'https://www.cev.uece.br/wp-content/uploads/2025/07/pmce2025g2.pdf', gabarito: 'https://www.cev.uece.br/wp-content/uploads/2025/08/comunicado1362025cev.pdf', dica: 'Escolha o gabarito definitivo 2.' },
-  { nome: 'Bombeiros CE, Soldado, 2025', banca: 'CEV/UECE', orgao: 'CBM CE', cargo: 'Soldado', ano: 2025, prova: 'https://www.cev.uece.br/wp-content/uploads/2025/08/cbmceg2.pdf', gabarito: 'https://www.cev.uece.br/wp-content/uploads/2025/09/comunicado151.2025cev.pdf', dica: 'Escolha o gabarito definitivo 2.' },
-  { nome: 'Polícia Civil CE, Oficial Investigador, 2025', banca: 'CEV/UECE', orgao: 'PC CE', cargo: 'Oficial Investigador', ano: 2025, prova: 'https://www.cev.uece.br/wp-content/uploads/2025/08/oippcceg4.pdf', gabarito: 'https://www.cev.uece.br/wp-content/uploads/2025/08/comunicado1432025cev.pdf', dica: 'Escolha o gabarito definitivo 4.' },
-  { nome: 'Polícia Federal, Agente, 2021', banca: 'Cebraspe', orgao: 'Polícia Federal', cargo: 'Agente de Polícia Federal', ano: 2021, prova: 'https://cdn.cebraspe.org.br/concursos/pf_21/arquivos/CARGO_2_AGENTE_DE_POLCIA_FEDERAL.PDF', gabarito: '', pagina: 'https://www.gov.br/pf/pt-br/acesso-a-informacao/servidores/concursos/provas-e-gabaritos-de-concursos-anteriores/concurso-carreira-policial-2021/agente-de-policia-federal', dica: 'Baixe o gabarito definitivo na página da Polícia Federal e envie o arquivo.' },
+  { nome: 'PM SP, Soldado, 2022', banca: 'FGV', orgao: 'PM SP', cargo: 'Soldado PM de 2ª Classe', ano: 2022, dica: 'Envie o PDF da prova tipo 1 e o gabarito definitivo do tipo 1.' },
+  { nome: 'PM CE, Soldado, 2025', banca: 'CEV/UECE', orgao: 'PM CE', cargo: 'Soldado', ano: 2025, dica: 'Envie o PDF da prova e o gabarito definitivo 2.' },
+  { nome: 'Bombeiros CE, Soldado, 2025', banca: 'CEV/UECE', orgao: 'CBM CE', cargo: 'Soldado', ano: 2025, dica: 'Envie o PDF da prova e o gabarito definitivo 2.' },
+  { nome: 'Polícia Civil CE, Oficial Investigador, 2025', banca: 'CEV/UECE', orgao: 'PC CE', cargo: 'Oficial Investigador', ano: 2025, dica: 'Envie o PDF da prova e o gabarito definitivo 4.' },
+  { nome: 'Polícia Federal, Agente, 2021', banca: 'Cebraspe', orgao: 'Polícia Federal', cargo: 'Agente de Polícia Federal', ano: 2021, dica: 'Baixe a prova e o gabarito definitivo na página da Polícia Federal e envie os arquivos.' },
 ];

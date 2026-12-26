@@ -3,7 +3,7 @@
   const $ = s => document.querySelector(s), q = new URLSearchParams(location.search), auto = q.get('modo') === 'auto', periodo = q.get('periodo') === 'anual' ? 'anual' : 'mensal';
   const reais = v => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }), erro = t => { $('#erro').textContent = t || ''; if (t) $('#erro').scrollIntoView({ block: 'center' }); };
   let S, bricks, form;
-  try { S = await api('inicio'); } catch (e) { $('#resumo').textContent = ''; return erro(e.message); }
+  try { await window.BIZU_RETORNO_LOGIN; await window.BIZU_REGISTRAR_DISPOSITIVO?.(); S = await api('inicio'); } catch (e) { $('#resumo').textContent = ''; return erro(e.message); }
   if (!S.eu) return location.replace('/#entrar');
   if (S.eu.renova?.situacao === 'ativa') return location.replace('/#conta');
   if (!S.pagamento.ativo) { $('#resumo').textContent = ''; return erro('O pagamento ainda não foi configurado.'); }

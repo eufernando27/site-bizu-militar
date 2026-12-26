@@ -321,6 +321,9 @@
   function csvPagamentos(transacoes) {
     var cel = function (v) {
       var s = v == null ? '' : String(v);
+      // CSV injection: célula começando com = + - @ (ou tab/CR) vira
+      // fórmula na planilha; prefixo ' neutraliza sem mudar o texto.
+      if (/^\s*[=+\-@\t\r]/.test(s)) s = "'" + s;
       return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
     };
     var linhas = [['data', 'nome', 'email', 'plano', 'metodo', 'valor', 'taxa', 'liquido', 'situacao', 'id_mp', 'fonte']];
@@ -332,6 +335,30 @@
     return linhas.map(function (l) { return l.map(cel).join(';'); }).join('\n');
   }
 
+
+  /* ---------- Dispositivos por conta (anti-compartilhamento) ---------- */
+  function montarDispositivos(D, aj) {
+    aj = aj || {}; var esc = aj.esc || escPadrao;
+    if (!D) return '<div class="caixa adm-bloco"><h2>Aparelhos por conta</h2>' +
+      '<p class="cinza">Ainda não ligado: rode a migration-seguranca-anti-compartilhamento.sql. ' +
+      'Cada conta fica limitada a 3 aparelhos ativos.</p></div>';
+    var itens = (D || []).map(function (x) {
+      return '<div class="item"><span><b>' + esc(x.nome || 'Sem nome') + '</b>' +
+        (x.alerta ? ' <span class="selo nao">Alerta: ' + num(x.ips7d) + ' IPs em 7 dias</span>' : '') +
+        '<br><span class="peq cinza">' + esc(x.email || '') + ' · ' +
+        (x.admin ? 'Admin' : x.total ? 'Total' : 'Grátis') + ' · ' +
+        num(x.dispositivos) + ' aparelho(s) ativo(s) de ' + num(x.dispositivosTotal) +
+        ' · ' + num(x.ips7d) + ' IP(s) em 7 dias · último uso ' + dataHora(x.ultimoUso) +
+        '</span></span>' +
+        '<button class="mini" data-c="revogarDispositivos" data-id="' + esc(x.usuario) +
+        '">Revogar aparelhos</button></div>';
+    }).join('');
+    return '<div class="caixa adm-bloco"><h2>Aparelhos por conta</h2>' +
+      '<p class="peq cinza" style="margin:8px 0">Limite de 3 aparelhos ativos por conta; ' +
+      'o 4º login desconecta o mais antigo. Alerta quando a conta usa mais de 3 IPs em 7 dias.</p>' +
+      '<div style="margin-top:10px">' +
+      (itens || '<p class="cinza">Nenhum aparelho registrado ainda.</p>') + '</div></div>';
+  }
 
   /* ---------- Provas anteriores: PDFs enviados pelo admin ----------
      Formulário "Nova prova anterior" + lista com origem de cada PDF
@@ -454,6 +481,7 @@
     ABAS: ABAS, abas: abas, topo: topo, montar: montar,
     grafico: grafico, registrarVisita: registrarVisita,
     montarVisitas: montarVisitas, montarPagamentos: montarPagamentos,
+    montarDispositivos: montarDispositivos,
     montarProvasPdf: montarProvasPdf,
     csvPagamentos: csvPagamentos,
   };

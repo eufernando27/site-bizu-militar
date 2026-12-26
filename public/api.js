@@ -3,15 +3,75 @@
    e .codigo opcional ('plano', 'limite', 'entrar').
    Conta e senha vão pela autenticação do Supabase, pagamento e material pelas
    Edge Functions, e o resto pela função api() do banco (RPC). */
+/* Aparelho: id aleatório guardado neste navegador (localStorage
+   'bizu-dispositivo'), enviado como header x-device-id em tudo. O
+   servidor guarda só o hash e limita a conta a 3 aparelhos ativos
+   (migration-seguranca-anti-compartilhamento.sql). */
+function idDispositivo() {
+  try {
+    let id = localStorage.getItem('bizu-dispositivo');
+    if (id && /^[A-Za-z0-9_-]{16,128}$/.test(id)) return id;
+    id = (window.crypto?.randomUUID ? crypto.randomUUID().replace(/-/g, '')
+      : [...crypto.getRandomValues(new Uint8Array(16))]
+          .map(n => n.toString(16).padStart(2, '0')).join(''));
+    localStorage.setItem('bizu-dispositivo', id);
+    return id;
+  } catch { return ''; }
+}
+const DISPOSITIVO = idDispositivo();
+const nomeDispositivo = () =>
+  String(navigator.userAgentData?.platform || navigator.platform || 'Aparelho')
+    .slice(0, 80);
+
 let supa = null;
 function cliente() {
   if (!supa) {
     const c = window.BIZU_CONFIG || {};
     supa = window.supabase.createClient(c.supabaseUrl, c.supabaseAnonKey, {
-      auth: { flowType: 'implicit', detectSessionInUrl: true, persistSession: true, autoRefreshToken: true },
+      // PKCE: o retorno do Google/e-mail vem com ?code= (sem token no hash)
+      auth: { flowType: 'pkce', detectSessionInUrl: true, persistSession: true, autoRefreshToken: true },
+      global: { headers: DISPOSITIVO ? { 'x-device-id': DISPOSITIVO } : {} },
     });
   }
   return supa;
+}
+
+/* Registra este aparelho na conta logada (após login e no boot logado).
+   Se derrubou o aparelho mais antigo, avisa. Migration ainda não rodada
+   ou sem rede: ignora (o site continua; a trava liga com a migration). */
+let registrandoDispositivo = null;
+async function registrarDispositivo() {
+  if (!DISPOSITIVO) return null;
+  if (!registrandoDispositivo) {
+    registrandoDispositivo = (async () => {
+      const { data } = await cliente().auth.getSession().catch(() => ({ data: {} }));
+      if (!data.session) return null;
+      const { data: r, error } = await cliente()
+        .rpc('registrar_dispositivo', { p_dispositivo: DISPOSITIVO, p_nome: nomeDispositivo() });
+      if (error) return null;
+      if (r?.derrubou) {
+        const msg = 'Este login desconectou o aparelho mais antigo da conta (máximo de 3 aparelhos).';
+        sessionStorage.setItem('bizu-aviso-login', msg);
+        dispatchEvent(new CustomEvent('bizu-aviso', { detail: msg }));
+      }
+      return r;
+    })().finally(() => { registrandoDispositivo = null; });
+  }
+  return registrandoDispositivo;
+}
+window.BIZU_REGISTRAR_DISPOSITIVO = registrarDispositivo;
+
+/* Aparelho derrubado: desloga aqui, guarda o aviso e avisa a tela. */
+let tratandoSessao = false;
+async function tratarSessaoDerrubada(mensagem) {
+  const msg = mensagem || 'Esta conta entrou em outro aparelho e este foi desconectado. Entre de novo para usar aqui.';
+  sessionStorage.setItem('bizu-aviso-login', msg);
+  if (!tratandoSessao) {
+    tratandoSessao = true;
+    await cliente().auth.signOut({ scope: 'local' }).catch(() => {});
+    dispatchEvent(new CustomEvent('bizu-sessao-derrubada', { detail: msg }));
+    tratandoSessao = false;
+  }
 }
 // endereço para onde o Supabase devolve a pessoa (Google, confirmação de e-mail)
 const enderecoRetorno = () => location.origin + location.pathname;
@@ -23,23 +83,36 @@ const enderecoRetorno = () => location.origin + location.pathname;
    recado (destino + aviso) para a tela mostrar. Quem usa espera esta
    promessa antes de carregar: app.js no boot e admin.js na página do admin. */
 window.BIZU_RETORNO_LOGIN = (async () => {
-  const p = new URLSearchParams(location.hash.slice(1));
-  if (!p.has('access_token') && !p.has('error') && !p.has('error_description')) return;
-  const tipo = p.get('type') || '';
+  const hash = new URLSearchParams(location.hash.slice(1));
+  const busca = new URLSearchParams(location.search);
+  const recuperacao = busca.get('recuperacao') === '1' || hash.get('type') === 'recovery';
+  const temRetorno = hash.has('access_token') || hash.has('error') ||
+    hash.has('error_description') || busca.has('code') ||
+    busca.has('error') || busca.has('error_description');
+  if (!temRetorno) return;
+  const tipo = hash.get('type') || busca.get('type') || '';
+  // detectSessionInUrl troca o ?code= (PKCE) / lê o hash e guarda a sessão
   try { await cliente().auth.getSession(); } catch {}
-  history.replaceState(null, '', location.pathname + location.search);
+  history.replaceState(null, '', location.pathname);
   const naPaginaAdmin = /\/admin(\.html)?$/.test(location.pathname);
-  if (p.has('error') || p.has('error_description')) {
-    const erro = (p.get('error_code') || p.get('error') || '') + ' ' + (p.get('error_description') || '');
-    sessionStorage.setItem('bizu-aviso-login', /expired|otp/i.test(erro)
-      ? 'Esse link expirou ou já foi usado. Entre com e-mail e senha ou peça um novo link de confirmação.'
-      : /access_denied/i.test(erro)
+  const erroBruto = (busca.get('error_code') || hash.get('error_code') ||
+    busca.get('error') || hash.get('error') || '') + ' ' +
+    (busca.get('error_description') || hash.get('error_description') || '');
+  if (busca.has('error') || hash.has('error') || hash.has('error_description')) {
+    sessionStorage.setItem('bizu-aviso-login', /expired|otp/i.test(erroBruto)
+      ? 'Esse link expirou ou já foi usado. Entre com e-mail e senha ou peça um novo link.'
+      : /access_denied/i.test(erroBruto)
         ? 'Login cancelado. Tente de novo quando quiser.'
         : 'Não foi possível concluir o login. Tente de novo.');
     if (!naPaginaAdmin) sessionStorage.setItem('bizu-destino-login', 'entrar');
     return;
   }
   sessionStorage.setItem('bizu-acabou-de-entrar', '1'); // admin.js usa p/ deslogar conta comum
+  if (recuperacao || tipo === 'recovery') {
+    // link do "esqueci minha senha": cai na tela de definir a nova senha
+    sessionStorage.setItem('bizu-destino-login', 'redefinir');
+    return;
+  }
   if (tipo === 'signup') sessionStorage.setItem('bizu-aviso-login', 'E-mail confirmado! Você já está dentro. Bons estudos!');
   if (!naPaginaAdmin && !sessionStorage.getItem('bizu-destino-login')) {
     sessionStorage.setItem('bizu-destino-login', 'perfil');
@@ -51,7 +124,7 @@ const erroRede = () => new Error('Sem conexão. Confira a internet e tente de no
 // erro da RPC: a mensagem já vem em português e o hint traz o código
 function erroRpc(error) {
   if (semConexao(error)) return erroRede();
-  const codigo = ['plano', 'limite', 'entrar'].includes(error.hint) ? error.hint : undefined;
+  const codigo = ['plano', 'limite', 'entrar', 'sessao'].includes(error.hint) ? error.hint : undefined;
   // PGRST202: função ainda não criada no banco (migration não rodada)
   const mensagem = error.code === 'PGRST202' ? 'Este recurso ainda não foi ligado no servidor. Tente de novo em alguns minutos.' : error.message;
   return Object.assign(new Error(mensagem || 'Algo deu errado. Tente de novo.'), { codigo });
@@ -60,7 +133,15 @@ async function rpc(acao, corpo) {
   let r;
   try { r = await cliente().rpc('api', { acao, corpo }); }
   catch (e) { throw semConexao(e) ? erroRede() : e; }
-  if (r.error) throw erroRpc(r.error);
+  if (r.error) {
+    const erro = erroRpc(r.error);
+    if (erro.codigo === 'sessao') {
+      await tratarSessaoDerrubada(erro.message);
+      // no boot, o inicio recarrega como visitante em vez de tela de erro
+      if (acao === 'inicio') return rpc('inicio', corpo);
+    }
+    throw erro;
+  }
   return r.data ?? {};
 }
 // RPC própria (fora da função api gigante), mesmo formato de erro
@@ -68,18 +149,30 @@ async function rpcNome(nome, args) {
   let r;
   try { r = await cliente().rpc(nome, args); }
   catch (e) { throw semConexao(e) ? erroRede() : e; }
-  if (r.error) throw erroRpc(r.error);
+  if (r.error) {
+    const erro = erroRpc(r.error);
+    if (erro.codigo === 'sessao') await tratarSessaoDerrubada(erro.message);
+    throw erro;
+  }
   return r.data ?? {};
 }
 // erro de Edge Function: o corpo é {erro, codigo}, como no servidor antigo
 async function invocar(funcao, corpo) {
   let r;
-  try { r = await cliente().functions.invoke(funcao, { body: corpo }); }
-  catch (e) { throw semConexao(e) ? erroRede() : e; }
+  try {
+    r = await cliente().functions.invoke(funcao, {
+      body: corpo,
+      headers: DISPOSITIVO ? { 'x-device-id': DISPOSITIVO } : {},
+    });
+  } catch (e) { throw semConexao(e) ? erroRede() : e; }
   if (r.error) {
     let j = null;
     try { j = await r.error.context?.json(); } catch {}
-    if (j?.erro) throw Object.assign(new Error(j.erro), { codigo: j.codigo });
+    if (j?.erro) {
+      const erro = Object.assign(new Error(j.erro), { codigo: j.codigo });
+      if (erro.codigo === 'sessao') await tratarSessaoDerrubada(erro.message);
+      throw erro;
+    }
     throw semConexao(r.error) ? erroRede() : new Error('Algo deu errado. Tente de novo.');
   }
   if (r.data?.erro) throw Object.assign(new Error(r.data.erro), { codigo: r.data.codigo });
@@ -118,6 +211,7 @@ async function api(acao, corpo = {}) {
       if (data.user && Array.isArray(data.user.identities) && !data.user.identities.length) throw new Error('Já existe uma conta com este e-mail. Tente entrar.');
       // confirmação de e-mail obrigatória: sem sessão, a conta só ativa pelo link
       if (!data.session) return { confirmarEmail: true, email };
+      await registrarDispositivo();
       return { eu: await euAtual() };
     }
     if (acao === 'entrar') {
@@ -130,6 +224,7 @@ async function api(acao, corpo = {}) {
         if (/rate|too many/i.test(error.message)) throw new Error('Muitas tentativas. Espere alguns minutos.');
         throw semConexao(error) ? erroRede() : new Error('E-mail ou senha incorretos.');
       }
+      await registrarDispositivo();
       return { eu: await euAtual() };
     }
     if (acao === 'entrarComGoogle') {
@@ -149,6 +244,30 @@ async function api(acao, corpo = {}) {
       return {};
     }
     if (acao === 'sair') { await sb.auth.signOut().catch(() => {}); return {}; }
+    if (acao === 'sairTodos') {
+      // desativa os aparelhos registrados e encerra todas as sessões
+      await rpcNome('sair_dispositivos', {}).catch(() => {});
+      await sb.auth.signOut({ scope: 'global' }).catch(() => {});
+      return {};
+    }
+    if (acao === 'esqueciSenha') {
+      const email = txt(corpo.email, 120).toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Confira o e-mail.');
+      // resposta sempre igual, exista a conta ou não (anti-enumeração)
+      await sb.auth.resetPasswordForEmail(email, {
+        redirectTo: enderecoRetorno() + '?recuperacao=1',
+      }).catch(() => {});
+      return {};
+    }
+    if (acao === 'definirNovaSenha') {
+      if (txt(corpo.nova).length < 8) throw new Error('A senha precisa ter pelo menos 8 caracteres.');
+      const { error } = await sb.auth.updateUser({ password: String(corpo.nova) });
+      if (error) throw semConexao(error) ? erroRede() : new Error('Não foi possível definir a senha. Peça um novo link e tente de novo.');
+      await sb.auth.signOut({ scope: 'others' }).catch(() => {});
+      await rpcNome('revogar_outros_dispositivos', { p_dispositivo: DISPOSITIVO }).catch(() => {});
+      await registrarDispositivo();
+      return {};
+    }
     if (acao === 'trocarSenha') {
       const { data } = await sb.auth.getSession();
       const email = data.session?.user?.email;
@@ -158,6 +277,9 @@ async function api(acao, corpo = {}) {
       if (txt(corpo.nova).length < 8) throw new Error('A senha precisa ter pelo menos 8 caracteres.');
       const { error } = await sb.auth.updateUser({ password: String(corpo.nova) });
       if (error) throw semConexao(error) ? erroRede() : new Error('Não foi possível trocar a senha. Tente de novo.');
+      // os outros aparelhos são desconectados na troca de senha
+      await sb.auth.signOut({ scope: 'others' }).catch(() => {});
+      await rpcNome('revogar_outros_dispositivos', { p_dispositivo: DISPOSITIVO }).catch(() => {});
       return {};
     }
     if (acao === 'excluirConta' || acao === 'novaSenha') {
@@ -175,19 +297,21 @@ async function api(acao, corpo = {}) {
     // IP das visitas + métricas de pagamento (migration-admin-ip-pagamentos.sql)
     if (acao === 'adminVisitasIp') return rpcNome('admin_visitas_ip', { p_dias: corpo.dias || 30, p_busca: corpo.busca || '', p_limite: corpo.limite || 100 });
     if (acao === 'adminBloquearIp') return rpcNome('admin_bloquear_ip', { p_ip: corpo.ip, p_bloquear: corpo.bloquear !== false, p_motivo: corpo.motivo || null });
+    if (acao === 'adminDispositivos') return rpcNome('admin_dispositivos', {});
+    if (acao === 'adminRevogarDispositivos') return rpcNome('admin_revogar_dispositivos', { p_usuario: corpo.usuario || corpo.email || '' });
     if (acao === 'adminPagamentosMetricas') return rpcNome('admin_pagamentos_metricas', { p_de: corpo.de || null, p_ate: corpo.ate || null });
     // PDFs de bancas anteriores: a Edge Function provas-anteriores confere
-    // Total/admin no servidor e devolve link oficial ou URL assinada (10 min)
+    // Total/admin no servidor e devolve link oficial ou URL assinada (2 min, com marca d'água no upload)
     // do upload do admin. Se ela ainda não foi publicada, cai na RPC antiga
     // bancas_pdfs (só links oficiais) — erro de plano/login não cai.
     if (acao === 'bancasPdfs') {
       try {
         return await invocar('provas-anteriores', { acao: 'pdfs', ...corpo });
       } catch (e) {
-        if (e.codigo === 'plano' || e.codigo === 'entrar') throw e;
+        if (['plano', 'entrar', 'limite', 'sessao'].includes(e.codigo)) throw e;
         return rpcNome('bancas_pdfs', {
           p_banca: corpo.banca || null, p_orgao: corpo.orgao || null,
-          p_cargo: corpo.cargo || null, p_ano: corpo.ano || null,
+          p_cargo: corpo.cargo ?? null, p_ano: corpo.ano || null,
           p_questao: corpo.questao || null,
         });
       }
@@ -200,11 +324,10 @@ async function api(acao, corpo = {}) {
     if (acao === 'adminProvaSalvar') return invocar('provas-anteriores', corpo.formData);
     if (acao === 'adminProvaRemoverArquivo') return invocar('provas-anteriores', { acao: 'removerArquivo', id: corpo.id, qual: corpo.qual });
     if (acao === 'adminProvaExcluir') return invocar('provas-anteriores', { acao: 'excluir', id: corpo.id });
-    // visita vai pela Edge Function (IP capturado no servidor); se ela ainda
-    // não estiver publicada, cai na RPC antiga (conta sem IP)
+    // visita só pela Edge Function (IP capturado no servidor); a RPC
+    // antiga registrar_visita foi fechada na migration de segurança
     if (acao === 'registrarVisita') {
-      try { return await invocar('visitas', { visitante: corpo.visitante, pagina: corpo.pagina || 'inicio' }); }
-      catch { return rpcNome('registrar_visita', { p_visitante: corpo.visitante, p_pagina: corpo.pagina || 'inicio' }); }
+      return invocar('visitas', { visitante: corpo.visitante, pagina: corpo.pagina || 'inicio' });
     }
     if (acao === 'assistenteStatus') return rpcNome('assistente_status', {});
     // Excluir simulado(s) do Caveira: só o dono, conferido no servidor
@@ -232,7 +355,7 @@ async function buscarMaterial(caminho, opcoes = {}) {
   try {
     return await fetch(c.supabaseUrl + '/functions/v1/material' + caminho, {
       ...opcoes,
-      headers: { apikey: c.supabaseAnonKey, Authorization: 'Bearer ' + token, ...(opcoes.headers || {}) },
+      headers: { apikey: c.supabaseAnonKey, Authorization: 'Bearer ' + token, ...(DISPOSITIVO ? { 'x-device-id': DISPOSITIVO } : {}), ...(opcoes.headers || {}) },
     });
   } catch { throw erroRede(); }
 }

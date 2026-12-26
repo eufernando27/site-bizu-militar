@@ -43,6 +43,7 @@
 
   // chegada na página (inclusive volta do Google, com tokens no hash)
   try { await window.BIZU_RETORNO_LOGIN; } catch {}
+  try { await window.BIZU_REGISTRAR_DISPOSITIVO?.(); } catch {}
   const aviso = sessionStorage.getItem('bizu-aviso-login');
   const acabouDeEntrar = sessionStorage.getItem('bizu-acabou-de-entrar');
   sessionStorage.removeItem('bizu-aviso-login'); sessionStorage.removeItem('bizu-destino-login');

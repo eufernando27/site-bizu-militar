@@ -9,7 +9,7 @@
    PDFs da prova/gabarito: nenhuma URL vem no HTML nem na questão (o
    servidor as remove de fonte_prova); quem é Total/admin pede à Edge
    Function provas-anteriores (api 'bancasPdfs'), que confere o plano e
-   devolve link oficial ou URL assinada de 10 min do upload do admin.
+   devolve link oficial ou URL assinada de 2 min do upload do admin (com marca d'água).
    Free/visitante só vê os botões com cadeado levando aos planos.
    Prova só com PDF (sem questões, enviada pelo admin) entra como cartão
    "PDF exclusivo": a lista completa vem da RPC bancas_lista (api
@@ -68,7 +68,7 @@
     return `<div class="linha" style="flex-wrap:wrap">
       ${temProva ? `<button class="mini" data-bancas-pdf="prova" ${dados}>${esc(rotulo('Baixar prova (PDF)'))}</button>` : ''}
       ${temGabarito ? `<button class="mini" data-bancas-pdf="gabarito" ${dados}>${esc(rotulo('Baixar gabarito (PDF)'))}</button>` : ''}
-    </div>${comLegenda && !tipo ? `<span class="peq cinza" data-bancas-legenda="${esc(chaveProva(p))}"></span>` : ''}`;
+    </div>`;
   }
 
   /* Botões na tela da questão (app.js chama com o contexto da questão). */
@@ -96,10 +96,10 @@
     try {
       const chave = chaveProva(filtro);
       let guardado = cachePdfs.get(chave);
-      let item = guardado && Date.now() - guardado.quando < 8 * 60e3 ? guardado.item : null;
+      let item = guardado && Date.now() - guardado.quando < 90e3 ? guardado.item : null;
       if (!item) {
         const lista = await api('bancasPdfs', filtro);
-        for (const it of lista || []) cachePdfs.set(chaveProva(it), { item: it, quando: Date.now() });
+        for (const it of (lista || []).slice(0, 1)) cachePdfs.set(chaveProva(it), { item: it, quando: Date.now() });
         item = (lista || [])[0];
       }
       const url = item && (tipo === 'gabarito' ? item.url_gabarito : item.url);
@@ -112,21 +112,9 @@
     }
   }
 
-  /* Total/admin: busca todas as provas uma vez para preencher a legenda de
-     tipo/caderno nos cartões e deixar o clique instantâneo. */
-  async function carregarLegendas() {
-    if (!liberado() || !ctx.api || cachePdfs.size) return;
-    try {
-      const lista = await ctx.api('bancasPdfs', {});
-      for (const it of lista || []) cachePdfs.set(chaveProva(it), { item: it, quando: Date.now() });
-      document.querySelectorAll('[data-bancas-legenda]').forEach(el => {
-        const guardado = cachePdfs.get(el.dataset.bancasLegenda);
-        const it = guardado && guardado.item;
-        const tipo = it && (it.tipo || tipoDe(it.prova));
-        if (tipo) el.textContent = tipo;
-      });
-    } catch { /* sem legenda; o clique tenta de novo e avisa */ }
-  }
+  /* Sem pré-carga de PDFs: a legenda de tipo/caderno vem só do metadado
+     de bancas_lista (p.tipo/p.prova); a URL só é pedida no clique, para
+     UMA prova, e vale 2 minutos. */
 
   function html() {
     const { S, esc, ic, n1 } = ctx;
@@ -178,7 +166,6 @@
       const raiz = document.querySelector('#bancas-raiz');
       if (raiz) {
         raiz.innerHTML = html();
-        if (liberado()) carregarLegendas();
       }
     } catch { /* mantém S.provas */ }
   }
@@ -188,7 +175,6 @@
     if (contexto.api) depsPdf = { api: contexto.api, avisar: contexto.avisar };
     const saida = `<div id="bancas-raiz">${html()}</div>`;
     setTimeout(carregarLista, 0);
-    if (liberado()) setTimeout(carregarLegendas, 0);
     return saida;
   }
 
