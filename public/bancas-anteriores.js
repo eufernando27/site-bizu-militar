@@ -1,5 +1,5 @@
 /* BANCAS ANTERIORES: seção de questões reais de provas já aplicadas.
-   Só plano Total: as questões entram no banco com premium=true e
+   Só plano Pro: as questões entram no banco com premium=true e
    inedita=false, então o SERVIDOR barra free/visitante (sem alternativas,
    sem responder, sem gabarito) — aqui é só a vitrine com contagem, filtros
    por banca/ano/matéria e o atalho pro treino existente (#questoes com
@@ -60,8 +60,8 @@
     if (!temProva && !temGabarito) return '';
     if (!liberado()) {
       return `<div class="linha" style="flex-wrap:wrap">
-        ${temProva ? `<a class="bt mini" href="#planos">${ic('cadeado', 14)}Baixar prova (PDF) · Total</a>` : ''}
-        ${temGabarito ? `<a class="bt mini" href="#planos">${ic('cadeado', 14)}Baixar gabarito (PDF) · Total</a>` : ''}
+        ${temProva ? `<a class="bt mini" href="#planos">${ic('cadeado', 14)}Baixar prova (PDF) · Pro</a>` : ''}
+        ${temGabarito ? `<a class="bt mini" href="#planos">${ic('cadeado', 14)}Baixar gabarito (PDF) · Pro</a>` : ''}
       </div>`;
     }
     const dados = `data-banca="${esc(p.banca)}" data-orgao="${esc(p.orgao)}" data-cargo="${esc(p.cargo)}" data-ano="${esc(p.ano)}"`;
@@ -129,15 +129,15 @@
     }
 
     const cartoes = provas().map(p => `<article class="cartao"><div class="miolo"><span class="selo">${esc(p.banca)} · ${esc(p.ano)}</span>${p.exclusivo ? `<span class="selo preto">PDF exclusivo</span>` : ''}<h3>${esc(p.orgao)}</h3><span class="cinza">${esc(p.cargo)}</span><span class="peq cinza">${p.exclusivo
-      ? 'Prova e gabarito em PDF, só no plano Total'
+      ? 'Prova e gabarito em PDF, só no plano Pro'
       : `${n1(p.total, 'questão', 'questões')} · gabarito oficial`}</span>${liberado() && !p.exclusivo
       ? `<button class="sol" data-bancas="prova" data-orgao="${esc(p.orgao)}" data-cargo="${esc(p.cargo)}" data-banca="${esc(p.banca)}" data-ano="${esc(p.ano)}">Resolver prova</button>`
-      : liberado() ? '' : `<span class="selo">${ic('cadeado', 14)}Plano Total</span>`}${botoesPdf(p, esc, ic, true)}</div></article>`).join('');
+      : liberado() ? '' : `<span class="selo">${ic('cadeado', 14)}Plano Pro</span>`}${botoesPdf(p, esc, ic, true)}</div></article>`).join('');
 
     if (!liberado()) {
       // vitrine: contagem + quais provas existem + CTA; nada de enunciado/alternativa
       return cabeca + `<section class="faixa">
-        <div class="aviso-plano">${ic('cadeado')}<span>As questões de bancas anteriores são exclusivas do <b>plano Total</b>. ${S.eu ? 'Assine para resolver todas, sem limite por dia.' : 'Crie a conta grátis para conhecer o site e assine o Total para liberar esta seção.'}</span><a class="bt sol" href="#planos">Conhecer o plano Total</a></div>
+        <div class="aviso-plano">${ic('cadeado')}<span>As questões de bancas anteriores são exclusivas do <b>plano Pro</b>. ${S.eu ? 'Assine para resolver todas, sem limite por dia.' : 'Crie a conta grátis para conhecer o site e assine o Pro para liberar esta seção.'}</span><a class="bt sol" href="#planos">Conhecer o plano Pro</a></div>
         <div class="cartoes">${cartoes}</div>
         <p class="cinza" style="margin-top:18px">No gratuito você continua com as questões inéditas comentadas todos os dias. <a href="#questoes">Treinar agora</a></p>
       </section>`;

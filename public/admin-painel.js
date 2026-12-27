@@ -104,7 +104,7 @@
       return '<div class="adm-grade">' +
         cartao('Usuários cadastrados', num(n.alunos), num(n.novos) + ' novos em 7 dias') +
         cartao('Estudaram em 7 dias', num(n.ativos), 'responderam questão') +
-        cartao('Assinantes Total', num(n.assinantes), reais(n.recebido) + ' recebidos em 30 dias') +
+        cartao('Assinantes Pro', num(n.assinantes), reais(n.recebido) + ' recebidos em 30 dias') +
         cartao('Questões no banco', num(n.questoes), num(n.respostas) + ' respostas · ' + num(n.noticias) + ' notícias') +
         '</div>' +
         '<div class="caixa adm-bloco"><h2>Cadastros nos últimos 14 dias</h2>' + grafico(serie, esc) +
@@ -131,7 +131,7 @@
       cartao('Visitas hoje', num(v.hoje), num(v.unicosHoje) + ' visitantes únicos · ' + num(v.dias7) + ' em 7 dias') +
       cartao('Ativos hoje', num(u.ativosHoje), 'responderam questão · ' + num(u.ativos7) + ' em 7 dias') +
       cartao('Entraram logados hoje', num(u.entraramHoje), num(u.entraram7) + ' em 7 dias') +
-      cartao('Assinantes Total', num(u.assinantes), num(u.renovacoes) + ' renovações automáticas ativas') +
+      cartao('Assinantes Pro', num(u.assinantes), num(u.renovacoes) + ' renovações automáticas ativas') +
       cartao('Receita (30 dias)', reais(d.recebido30), reais(d.recebidoTotal) + ' no total · ' + num(d.pagamentosAprovados) + ' pagamentos aprovados') +
       cartao('Questões respondidas hoje', num(e.respostasHoje), num(e.respostasTotal) + ' no total · ' + num(e.acertosPct) + '% de acertos') +
       cartao('Simulados do Caveira', num(e.simuladosTotal), num(e.simuladosHoje) + ' hoje · ' + num(e.simulados7) + ' em 7 dias') +
@@ -169,7 +169,7 @@
     var itens = lista.map(function (a) {
       return '<div class="item">' + avatar(a.nome, a.foto, 'pequena') +
         '<span><b>' + esc(a.nome) + '</b> <span class="selo ' + (a.total ? 'preto' : '') + '">' +
-        (a.admin ? 'Admin' : a.total ? 'Total' : 'Grátis') + '</span><br><span class="peq cinza">' + esc(a.email) +
+        (a.admin ? 'Admin' : a.total ? 'Pro' : 'Grátis') + '</span><br><span class="peq cinza">' + esc(a.email) +
         (a.resolvidas != null ? ' · ' + num(a.resolvidas) + ' respostas' : '') + '</span></span>' +
         '<span class="peq cinza">' + quando(a.desde) + '</span></div>';
     }).join('');
@@ -304,13 +304,13 @@
         r.comTaxa ? 'taxas ' + reais(r.taxas) + ' em ' + num(r.comTaxa) + ' pagamento(s) com taxa informada'
                   : 'taxa ainda não informada pelo MP') +
       cartao('MRR estimado', reais(r.mrr), num(r.renovacaoAtiva) + ' renovações automáticas ativas') +
-      cartao('Conversão free → Total', ouTraco(r.conversaoPct, function (v) { return String(v).replace('.', ',') + '%'; }),
+      cartao('Conversão free → Pro', ouTraco(r.conversaoPct, function (v) { return String(v).replace('.', ',') + '%'; }),
         num(r.pagantes) + ' pagantes de ' + num(r.usuarios) + ' usuários') +
       cartao('Pendentes / recusados', num(r.pendentes) + ' / ' + num(r.recusados), 'no período') +
       cartao('Reembolsos / chargebacks', num(r.reembolsos) + ' / ' + num(r.chargebacks),
         reais(r.reembolsadoValor) + ' devolvidos') +
       cartao('Renovações / cancelamentos', num(r.renovacoes) + ' / ' + num(r.cancelamentos),
-        num(r.assinantes) + ' assinantes Total agora') +
+        num(r.assinantes) + ' assinantes Pro agora') +
       '</div>' +
       '<div class="dupla"><div><h3>Por plano</h3><div style="margin-top:8px">' + lista(P.porPlano, 'plano') + '</div></div>' +
       '<div><h3>Por método</h3><div style="margin-top:8px">' + lista(P.porMetodo, 'metodo') + '</div></div></div>' +
@@ -346,7 +346,7 @@
       return '<div class="item"><span><b>' + esc(x.nome || 'Sem nome') + '</b>' +
         (x.alerta ? ' <span class="selo nao">Alerta: ' + num(x.ips7d) + ' IPs em 7 dias</span>' : '') +
         '<br><span class="peq cinza">' + esc(x.email || '') + ' · ' +
-        (x.admin ? 'Admin' : x.total ? 'Total' : 'Grátis') + ' · ' +
+        (x.admin ? 'Admin' : x.total ? 'Pro' : 'Grátis') + ' · ' +
         num(x.dispositivos) + ' aparelho(s) ativo(s) de ' + num(x.dispositivosTotal) +
         ' · ' + num(x.ips7d) + ' IP(s) em 7 dias · último uso ' + dataHora(x.ultimoUso) +
         '</span></span>' +
@@ -394,7 +394,7 @@
     var form = '<form data-f="provaPdfSalvar" style="max-width:760px">' +
       '<h2>' + (x.id ? 'Editar prova anterior' : 'Nova prova anterior') + '</h2>' +
       '<p class="cinza">Suba o PDF da prova e o do gabarito: eles ficam guardados ' +
-      'no site, exclusivos do plano Total (o aluno baixa por link temporário). ' +
+      'no site, exclusivos do plano Pro (o aluno baixa por link temporário). ' +
       'Se a prova já tiver questões cadastradas com a mesma banca, órgão, cargo e ano, ' +
       'o PDF entra no mesmo cartão. Sem questões, vira um cartão “PDF exclusivo”.</p>' +
       '<input type="hidden" name="id" value="' + esc(x.id || '') + '">' +

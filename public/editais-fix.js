@@ -1,4 +1,4 @@
-/* EDITAIS-FIX: editais abertos/em andamento só no plano Total; o gratuito
+/* EDITAIS-FIX: editais abertos/em andamento só no plano Pro; o gratuito
    estuda pelos editais passados (um gostinho do pago). Pedido do Fernando.
 
    A trava de verdade é no servidor (supabase/migration-editais-pro.sql):
@@ -6,7 +6,7 @@
    trilha, sem link da fonte) e trilha/seguirCurso respondem erro 'plano'.
    Este módulo é a camada de apresentação, autocontido:
    - clique em card de edital bloqueado vai direto ao paywall (#planos);
-   - selo/botão do card deixam claro "🔒 Plano Total";
+   - selo/botão do card deixam claro "🔒 Plano Pro";
    - banner com o texto do gostinho na tela de editais e no edital aberto.
    A classificação aqui espelha bizu_edital_classificacao do SQL e serve
    de reserva se o servidor ainda não mandar c.classificacao/c.bloqueado.
@@ -21,7 +21,7 @@
   'use strict';
 
   var TEXTO_GOSTINHO = 'No gratuito você estuda pelos editais passados. ' +
-    'Editais abertos e em andamento são do plano Total.';
+    'Editais abertos e em andamento são do plano Pro.';
 
   function hoje() {
     try {
@@ -100,11 +100,11 @@
       if (!c || !bloqueado(c) || card.dataset.editaisFix) return;
       card.dataset.editaisFix = '1';
       var selo = card.querySelector('.selo');
-      if (selo) selo.textContent = '🔒 Plano Total';
+      if (selo) selo.textContent = '🔒 Plano Pro';
       var botao = card.querySelector('.miolo a.bt');
       if (botao) {
         botao.setAttribute('href', '#planos');
-        botao.textContent = '🔒 Plano Total';
+        botao.textContent = '🔒 Plano Pro';
       }
       var capa = card.querySelector('a.capa');
       if (capa) capa.setAttribute('href', '#planos');

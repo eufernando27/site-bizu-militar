@@ -253,7 +253,7 @@
   function erroHTML(erro, codigo) {
     if (!erro) return '';
     var cta = (codigo === 'plano' || codigo === 'limite')
-      ? ' <a href="#planos"><b>Conhecer o plano Total</b></a>' : '';
+      ? ' <a href="#planos"><b>Conhecer o plano Pro</b></a>' : '';
     return '<p class="erro" role="alert">' + escPadrao(erro) + cta + '</p>';
   }
   function conviteVisitante(titulo, texto) {
@@ -290,7 +290,7 @@
         : '');
     if (meta.cota) {
       h += '<p class="peq cinza">Plano grátis: ' + (meta.cota.usadas || 0) + ' de ' + (meta.cota.limite || alvo)
-        + ' questões da cota de hoje usadas. <a class="met-link" href="#planos">Sem limite no Total</a></p>';
+        + ' questões da cota de hoje usadas. <a class="met-link" href="#planos">Sem limite no Pro</a></p>';
     }
     if (total) {
       h += '<div class="linha met-ajustar"><label class="met-rotulo">Ajustar meta'
@@ -302,7 +302,7 @@
         + '<button type="button" class="sol" data-metodo="salvarMeta">Salvar</button></div>';
     } else {
       h += '<p class="peq cinza">🔒 Meta fixa de ' + alvo + ' por dia no grátis. '
-        + 'No <a class="met-link" href="#planos">Total</a> você ajusta sua meta e vê seu histórico completo.</p>';
+        + 'No <a class="met-link" href="#planos">Pro</a> você ajusta sua meta e vê seu histórico completo.</p>';
     }
     h += '</article>';
     return h;
@@ -311,16 +311,16 @@
   // Vitrine do ponto fraco pro free: barras borradas SEM dado real
   // (matéria/tópico/% nem vêm do servidor). Só o gancho + CTA.
   function teaserFracoHTML(temPontoFraco) {
-    return '<article class="met-card met-travado"><p class="met-etiqueta">🔒 Seu ponto fraco · Plano Total</p>'
+    return '<article class="met-card met-travado"><p class="met-etiqueta">🔒 Seu ponto fraco · Plano Pro</p>'
       + '<h3 class="met-titulo">' + (temPontoFraco
-        ? 'Seu ponto fraco está pronto — desbloqueie no Total'
-        : 'Descubra seu ponto fraco no Total') + '</h3>'
+        ? 'Seu ponto fraco está pronto — desbloqueie no Pro'
+        : 'Descubra seu ponto fraco no Pro') + '</h3>'
       + '<div class="met-borrado" aria-hidden="true">'
       + '<p class="met-numero">••%<span class="cinza"> de acertos</span></p>'
       + barraHTML(35, '') + barraHTML(55, '') + barraHTML(75, '')
       + '</div>'
       + '<p class="cinza">O método já sabe em qual matéria e tópico você mais erra. '
-      + 'No Total você vê o ponto fraco, o mapa completo por tópico e treina direto nele — '
+      + 'No Pro você vê o ponto fraco, o mapa completo por tópico e treina direto nele — '
       + 'é onde cada questão vale mais ponto na prova.</p>'
       + '<div class="linha"><a class="bt sol" href="#planos">Desbloquear meu ponto fraco</a></div></article>';
   }
@@ -390,7 +390,7 @@
     }
     if (grupo.bloqueadasPremium > 0) {
       h += '<p class="peq cinza">🔒 ' + n1(grupo.bloqueadasPremium, 'questão premium', 'questões premium')
-        + ' deste grupo só revisa no <a class="met-link" href="#planos">Total</a>.</p>';
+        + ' deste grupo só revisa no <a class="met-link" href="#planos">Pro</a>.</p>';
     }
     return h + '</div>';
   }
@@ -411,18 +411,18 @@
       var hf = '<article class="met-card"><p class="met-etiqueta">Revisão das erradas · grátis</p>'
         + '<h3 class="met-titulo">Revisão geral das erradas</h3>'
         + '<p class="peq cinza">Suas erradas voltam em 1 → 3 → 7 dias. No grátis são '
-        + '<b>até 5 por dia</b>, misturadas; no Total a fila é completa e separada '
+        + '<b>até 5 por dia</b>, misturadas; no Pro a fila é completa e separada '
         + 'por curso, caderno e simulado.</p>';
       if (rev.vencidas > 0 && restantes > 0) {
         hf += '<p><b>' + n1(rev.vencidas, 'questão vencida', 'questões vencidas') + '</b> esperando'
           + ' · hoje você ainda revisa <b>' + restantes + '</b>.</p>'
           + '<div class="linha"><button type="button" class="sol" data-metodo="comecarRevisao"'
           + ' data-rotulo="Revisão geral das erradas">Revisar até ' + Math.min(5, restantes, rev.vencidas)
-          + ' agora</button><a class="met-link" href="#planos">Fila completa no Total</a></div>';
+          + ' agora</button><a class="met-link" href="#planos">Fila completa no Pro</a></div>';
       } else if (rev.vencidas > 0) {
         hf += '<p class="cinza">Você já revisou as 5 grátis de hoje 💀 '
           + n1(rev.vencidas, 'questão continua', 'questões continuam') + ' na fila pra amanhã.</p>'
-          + '<div class="linha"><a class="bt sol" href="#planos">Revisar tudo no Total</a></div>';
+          + '<div class="linha"><a class="bt sol" href="#planos">Revisar tudo no Pro</a></div>';
       } else {
         hf += '<p class="cinza">Você está em dia 💀'
           + (rev.proxima ? ' Próxima revisão em <b>' + dataCurta(rev.proxima) + '</b>.' : ' Nenhuma errada na fila.')
@@ -430,7 +430,7 @@
       }
       if (rev.bloqueadasPremium > 0) {
         hf += '<p class="peq cinza">🔒 ' + n1(rev.bloqueadasPremium, 'questão premium', 'questões premium')
-          + ' da fila só revisa no <a class="met-link" href="#planos">Total</a>.</p>';
+          + ' da fila só revisa no <a class="met-link" href="#planos">Pro</a>.</p>';
       }
       return hf + '<div class="linha"><a class="met-link" href="#revisao">Abrir a tela de revisão</a></div></article>';
     }
@@ -483,7 +483,7 @@
       h += '<p class="cinza">Simulado grátis da semana usado'
         + (sim.proximoLiberadoEm ? ' — o próximo libera em <b>' + dataCurta(sim.proximoLiberadoEm) + '</b>' : '')
         + '.</p><div class="linha"><a class="bt" href="#simulado">Ver simulado</a>'
-        + '<a class="met-link" href="#planos">Ilimitado no Total</a></div>';
+        + '<a class="met-link" href="#planos">Ilimitado no Pro</a></div>';
     } else {
       h += '<p class="cinza">' + (sim.ultimo
         ? 'Último simulado: <b>nota ' + notaBR(sim.ultimo.nota) + '</b> (' + (sim.ultimo.certas || 0)
@@ -585,7 +585,7 @@
       }).join('') + '</div>';
     } else {
       // Free: só o geral acima. Ponto fraco + mapa por matéria/tópico são
-      // do Total (nem vêm no JSON) — aqui é vitrine borrada + CTA.
+      // do Pro (nem vêm no JSON) — aqui é vitrine borrada + CTA.
       h += teaserFracoHTML(!!prog.temPontoFraco);
     }
     return h + '</section>';
@@ -611,7 +611,7 @@
       + (totalRev
         ? 'Cada grupo abaixo é uma sessão separada: do seu curso, de um caderno, '
           + 'de um simulado ou do treino livre. Nada misturado sem rótulo.'
-        : 'No plano grátis são <b>até 5 por dia</b>, na revisão geral. No Total a fila '
+        : 'No plano grátis são <b>até 5 por dia</b>, na revisão geral. No Pro a fila '
           + 'é completa e separada por curso, caderno e simulado.')
       + '</p>'
       + '<div class="linha met-intervalos" aria-label="Intervalos da revisão">'
@@ -622,7 +622,7 @@
       + '<section class="faixa"><div class="pilha">'
       + '<p class="erro" role="alert" data-metodo-erro>' + escPadrao(REV.erro)
       + ((REV.erroCodigo === 'plano' || REV.erroCodigo === 'limite')
-        ? ' <a href="#planos"><b>Conhecer o plano Total</b></a>' : '') + '</p>';
+        ? ' <a href="#planos"><b>Conhecer o plano Pro</b></a>' : '') + '</p>';
 
     if (!principal && totalRev) {
       h += '<article class="met-card">' + conviteEscolherCurso(ctx) + '</article>';
@@ -637,14 +637,14 @@
           + '<div class="linha"><button type="button" class="sol" data-metodo="comecarRevisao"'
           + ' data-rotulo="Revisão geral das erradas">Começar revisão (até '
           + Math.min(5, restantesRev, rev.vencidas) + ')</button>'
-          + '<a class="met-link" href="#planos">Fila completa no Total</a></div></article>';
+          + '<a class="met-link" href="#planos">Fila completa no Pro</a></div></article>';
       } else if (rev.vencidas > 0) {
         h += '<article class="met-card met-travado"><p class="met-etiqueta">🔒 5 de hoje revisadas</p>'
           + '<p class="cinza">Você já revisou as 5 grátis de hoje. '
           + n1(rev.vencidas, 'questão continua', 'questões continuam')
-          + ' na fila — amanhã libera mais 5, ou revise tudo agora no Total, '
+          + ' na fila — amanhã libera mais 5, ou revise tudo agora no Pro, '
           + 'separado por curso e caderno.</p>'
-          + '<div class="linha"><a class="bt sol" href="#planos">Revisar tudo no Total</a></div></article>';
+          + '<div class="linha"><a class="bt sol" href="#planos">Revisar tudo no Pro</a></div></article>';
       } else {
         h += '<article class="met-card"><p class="met-etiqueta">Pra hoje</p>'
           + '<p class="met-numero">Em dia 💀</p>'
@@ -678,10 +678,10 @@
         + '<a class="met-link" href="#simulado">Fazer um simulado</a></div></article>';
     }
     if (rev.bloqueadasPremium > 0 && !grupos.length) {
-      h += '<article class="met-card met-travado"><p class="met-etiqueta">🔒 Plano Total</p>'
+      h += '<article class="met-card met-travado"><p class="met-etiqueta">🔒 Plano Pro</p>'
         + '<p class="cinza">' + n1(rev.bloqueadasPremium, 'questão premium', 'questões premium')
-        + ' da sua fila só entram na revisão no plano Total.</p>'
-        + '<div class="linha"><a class="bt sol" href="#planos">Conhecer o plano Total</a></div></article>';
+        + ' da sua fila só entram na revisão no plano Pro.</p>'
+        + '<div class="linha"><a class="bt sol" href="#planos">Conhecer o plano Pro</a></div></article>';
     }
     return h + '</div></section>';
   }
@@ -690,7 +690,7 @@
     guardarCtx(ctx);
     if (!ctx || !ctx.S || !ctx.S.eu) {
       return conviteVisitante('Entre para revisar suas erradas',
-        'Com a conta grátis, cada questão que você erra entra na fila de revisão espaçada (1 → 3 → 7 dias) — até 5 por dia. No Total, a fila completa separada por curso e caderno.');
+        'Com a conta grátis, cada questão que você erra entra na fila de revisão espaçada (1 → 3 → 7 dias) — até 5 por dia. No Pro, a fila completa separada por curso e caderno.');
     }
     REV.erro = ''; REV.erroCodigo = '';
     try {
@@ -757,8 +757,8 @@
       h += '<article class="met-card met-travado"><p class="met-etiqueta">🔒 Simulado da semana usado</p>'
         + '<p class="cinza">No plano grátis é <b>1 simulado por semana</b>'
         + (st.proximoLiberadoEm ? ' — o próximo libera em <b>' + dataBR(st.proximoLiberadoEm) + '</b>' : '')
-        + '. No Total, simulado é ilimitado e inclui questões premium.</p>'
-        + '<div class="linha"><a class="bt sol" href="#planos">Simulado ilimitado no Total</a></div></article>';
+        + '. No Pro, simulado é ilimitado e inclui questões premium.</p>'
+        + '<div class="linha"><a class="bt sol" href="#planos">Simulado ilimitado no Pro</a></div></article>';
     }
 
     // formulário de montagem (sem <form>: submit global intercepta)
@@ -784,9 +784,9 @@
           var travado = c.bloqueado && !total;
           return '<option value="' + esc(c.id) + '"' + (String(c.id) === String(p.concursoId) ? ' selected' : '')
             + (travado ? ' disabled' : '') + '>' + esc(c.nome)
-            + (c.cargo ? ' — ' + esc(c.cargo) : '') + (travado ? ' 🔒 Total' : '') + '</option>';
+            + (c.cargo ? ' — ' + esc(c.cargo) : '') + (travado ? ' 🔒 Pro' : '') + '</option>';
         }).join('') + '</select></label>'
-        + (total ? '' : '<p class="peq cinza">Concursos com 🔒 são do plano Total.</p>');
+        + (total ? '' : '<p class="peq cinza">Concursos com 🔒 são do plano Pro.</p>');
     }
     if (p.fonte === 'materias') {
       h += '<div class="met-campo"><span class="met-rotulo" id="met-materias-rotulo">Matérias do simulado</span>'
@@ -809,9 +809,9 @@
       + (total ? [50, 80] : [30, 50, 80]).map(function (n) {
         return total
           ? chip('quantidade', n, String(n), p.quantidade === n)
-          : '<a class="chip met-chip-travado" href="#planos" aria-label="' + n + ' questões, só no plano Total">🔒 ' + n + '</a>';
+          : '<a class="chip met-chip-travado" href="#planos" aria-label="' + n + ' questões, só no plano Pro">🔒 ' + n + '</a>';
       }).join('') + '</div>'
-      + (total ? '' : '<p class="peq cinza">Simulados de 30, 50 e 80 questões são do <a href="#planos">plano Total</a>.</p>')
+      + (total ? '' : '<p class="peq cinza">Simulados de 30, 50 e 80 questões são do <a href="#planos">plano Pro</a>.</p>')
       + '</div>';
 
     h += '<label class="met-campo">Tempo de prova'
@@ -830,8 +830,8 @@
           + '<li>Até 80 questões, com desempenho por matéria e revisão comentada.</li>'
         : '<li><b>1 simulado por semana</b>, até 20 questões, no plano grátis.</li>'
           + '<li>As questões contam na sua <b>cota diária' + (st.cotaLimite ? ' de ' + st.cotaLimite : '') + '</b>.</li>'
-          + '<li>Resultado com <b>nota e % geral</b>; por matéria e revisão comentada são do Total.</li>'
-          + '<li>Sem questões premium (são do Total).</li>')
+          + '<li>Resultado com <b>nota e % geral</b>; por matéria e revisão comentada são do Pro.</li>'
+          + '<li>Sem questões premium (são do Pro).</li>')
       + '<li>O relógio não para: zerou, entrega sozinho.</li></ul></div>';
 
     var podeComecar = st.podeIniciar !== false && !SIM.ocupado
@@ -894,7 +894,7 @@
     h += '<div class="met-questao"><div class="meta"><b>' + esc(q.materia || '') + '</b>'
       + (q.assunto ? '<span>' + esc(q.assunto) + '</span>' : '')
       + (meta ? '<span>' + esc(meta) + '</span>' : '')
-      + (q.premium ? '<span class="selo">🔒 Total</span>' : '') + '</div>'
+      + (q.premium ? '<span class="selo">🔒 Pro</span>' : '') + '</div>'
       + '<h2 class="met-questao-titulo" tabindex="-1">Questão ' + (SIM.pos + 1) + ' de ' + totalQ + '</h2>'
       + (q.apoio ? '<details class="apoio"><summary>Texto de apoio</summary><p>' + esc(q.apoio) + '</p></details>' : '')
       + '<p class="enun">' + esc(q.enunciado || '') + '</p>'
@@ -934,7 +934,7 @@
     var esc = escDe(ctx), r = SIM.resultado || {};
     var percentual = r.percentual != null ? r.percentual : pc(r.certas || 0, r.total || 0);
     var h = heroSimulado(r.revisaoBloqueada
-      ? 'Resultado do seu simulado — nota e % geral no grátis; revisão comentada no Total.'
+      ? 'Resultado do seu simulado — nota e % geral no grátis; revisão comentada no Pro.'
       : 'Resultado do seu simulado — confira a revisão comentada questão por questão.')
       + '<section class="faixa"><div class="pilha">' + erroHTML(SIM.erro, SIM.erroCodigo)
       + '<article class="met-card met-resultado"><p class="met-etiqueta">' + esc(r.titulo || 'Simulado') + '</p>'
@@ -959,10 +959,10 @@
     }
 
     if (r.revisaoBloqueada) {
-      h += '<article class="met-card met-travado"><p class="met-etiqueta">🔒 Revisão comentada · Plano Total</p>'
+      h += '<article class="met-card met-travado"><p class="met-etiqueta">🔒 Revisão comentada · Plano Pro</p>'
         + '<h3 class="met-titulo">Veja onde você perdeu ponto</h3>'
         + '<div class="met-borrado" aria-hidden="true">' + barraHTML(40, '') + barraHTML(65, '') + barraHTML(85, '') + '</div>'
-        + '<p class="cinza">No Total, o resultado abre <b>por matéria</b> e questão por questão, '
+        + '<p class="cinza">No Pro, o resultado abre <b>por matéria</b> e questão por questão, '
         + 'com gabarito e comentário. Suas erradas já entraram na '
         + '<a class="met-link" href="#revisao">revisão espaçada</a> (5 por dia no grátis).</p>'
         + '<div class="linha"><a class="bt sol" href="#planos">Ver minha revisão comentada</a></div></article>';
@@ -1003,7 +1003,7 @@
     guardarCtx(ctx);
     if (!ctx || !ctx.S || !ctx.S.eu) {
       return conviteVisitante('Entre para fazer simulado cronometrado',
-        'Com a conta grátis você faz 1 simulado por semana (até 20 questões), com nota. No Total, ilimitado com revisão comentada.');
+        'Com a conta grátis você faz 1 simulado por semana (até 20 questões), com nota. No Pro, ilimitado com revisão comentada.');
     }
     // já está numa prova/resultado nesta sessão: repinta o estado atual
     if ((SIM.fase === 'prova' && SIM.aberto) || (SIM.fase === 'resultado' && SIM.resultado)) {
@@ -1429,7 +1429,7 @@
           if (erroEl) {
             erroEl.innerHTML = escPadrao(mensagem)
               + ((REV.erroCodigo === 'plano' || REV.erroCodigo === 'limite')
-                ? ' <a href="#planos"><b>Conhecer o plano Total</b></a>' : '');
+                ? ' <a href="#planos"><b>Conhecer o plano Pro</b></a>' : '');
           }
           b.disabled = false;
         }

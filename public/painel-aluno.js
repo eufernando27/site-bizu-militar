@@ -146,7 +146,7 @@
             + '<b>' + pc(x.total, total) + '%</b>'
             + '<small class="cinza">' + x.total + ' · ' + pc(x.certas, x.total) + '% acerto</small></div>';
         }).join('') + '</div>';
-    // Lateral escura: desempenho por disciplinas (Total)
+    // Lateral escura: desempenho por disciplinas (Pro)
     h += '<aside class="pa-des-disciplinas"><h3>Desempenho por disciplinas</h3>';
     if (d.disciplinasBloqueadas || !d.disciplinas) {
       h += '<div class="pa-des-borrado" aria-hidden="true">'
@@ -154,8 +154,8 @@
             return '<div class="pa-disc"><span>Disciplina</span><b>' + v + '%</b>'
               + '<div class="pa-barra"><i style="width:' + v + '%"></i></div></div>';
           }).join('') + '</div>'
-        + '<p>Seu desempenho por matéria está pronto — desbloqueie no Total.</p>'
-        + '<a class="bt sol pa-des-analisar" href="#planos">Desbloquear no Total</a>';
+        + '<p>Seu desempenho por matéria está pronto — desbloqueie no Pro.</p>'
+        + '<a class="bt sol pa-des-analisar" href="#planos">Desbloquear no Pro</a>';
     } else if (!d.disciplinas.length) {
       h += '<p>Suas disciplinas aparecem depois da primeira resposta.</p>';
     } else {
@@ -200,7 +200,7 @@
           + '<a class="pa-link-curso" href="#editais">Escolher meu curso</a> '
           + 'pra revisão e simulado serem do seu edital.')
       + '</p></div>'
-      + '<span class="selo pa-selo">' + (eu.admin ? 'Admin' : eu.total ? 'Plano Total' : 'Plano Grátis') + '</span>'
+      + '<span class="selo pa-selo">' + (eu.admin ? 'Admin' : eu.total ? 'Plano Pro' : 'Plano Grátis') + '</span>'
       + '</div></div>';
 
     // Faixa de números: visão geral num relance
@@ -240,13 +240,13 @@
           + '<div class="pista" role="img" aria-label="' + meta.feitas + ' de ' + meta.meta + ' questões hoje">'
           + '<i class="' + (meta.bateu ? 'v' : 'am') + '" style="width:' + Math.min(100, pc(meta.feitas, meta.meta)) + '%"></i></div>'
           + '<p class="cinza peq">' + (meta.bateu
-            ? (eu.total ? 'Meta batida! Quem quer mais, resolve mais. 💀' : 'Você usou suas questões grátis de hoje. No Total, sem limite.')
+            ? (eu.total ? 'Meta batida! Quem quer mais, resolve mais. 💀' : 'Você usou suas questões grátis de hoje. No Pro, sem limite.')
             : 'Faltam ' + n1(meta.meta - meta.feitas, 'questão', 'questões') + ' pra bater a meta.')
           + '</p>'
           + '<p class="pa-sequencia">' + (meta.sequencia
             ? '🔥 ' + n1(meta.sequencia, 'dia seguido', 'dias seguidos') + ' estudando (geral)'
             : 'Resolva 1 questão hoje pra começar sua sequência 🔥') + '</p>'
-          + (meta.bateu && !eu.total ? '<a class="bt sol" href="#planos">Questões sem limite no Total</a>' : '<a class="bt" href="#questoes">Resolver agora</a>')
+          + (meta.bateu && !eu.total ? '<a class="bt sol" href="#planos">Questões sem limite no Pro</a>' : '<a class="bt" href="#questoes">Resolver agora</a>')
           + '</div>';
       }
       h += '<div class="pa-linha"><h2>'
@@ -306,12 +306,12 @@
       + '<p class="cinza peq">Simulado montado por IA, do jeito que você pedir'
       + (curso ? ' — pode pedir nas matérias do seu curso (' + esc(curso.nome) + ')' : '')
       + '. ' + (eu.total
-        ? 'Ilimitado no seu plano Total.'
+        ? 'Ilimitado no seu plano Pro.'
         : status && typeof status.usosRestantes === 'number'
           ? (status.usosRestantes > 0
             ? 'Você tem ' + n1(status.usosRestantes, 'simulado grátis', 'simulados grátis') + ' restante' + (status.usosRestantes === 1 ? '' : 's') + '.'
-            : 'Seus simulados grátis acabaram — no Total é ilimitado.')
-          : '2 simulados grátis por conta. No Total, ilimitado.')
+            : 'Seus simulados grátis acabaram — no Pro é ilimitado.')
+          : '2 simulados grátis por conta. No Pro, ilimitado.')
       + '</p></div></div>'
       + '<a class="bt forte" href="#assistente">Gerar simulado com o Caveira</a></div>';
 
@@ -324,8 +324,8 @@
         + '<p><b>' + esc(prova.concurso.nome) + '</b></p>'
         + '<p class="cinza peq">Prova em ' + dataBR(prova.concurso.prova) + '</p>'
         + (bloqueado
-          ? '<p class="cinza peq">' + ic('cadeado', 16) + ' A trilha deste edital é do plano Total.</p>'
-            + '<a class="bt sol" href="#planos">Estudar pra essa prova no Total</a>'
+          ? '<p class="cinza peq">' + ic('cadeado', 16) + ' A trilha deste edital é do plano Pro.</p>'
+            + '<a class="bt sol" href="#planos">Estudar pra essa prova no Pro</a>'
           : '<a class="bt" href="#concurso-' + esc(prova.concurso.id) + '">Abrir edital</a>')
         + '</div>';
     }
