@@ -129,7 +129,7 @@
         ? 'Seu curso: <b>' + esc(curso.nome) + '</b> — bora estudar um pouco hoje?'
         : 'Você ainda não escolheu um curso. '
           + '<a class="pa-link-curso" href="#editais">Escolher meu curso</a> '
-          + 'pra revisão e ponto fraco serem do seu edital.')
+          + 'pra revisão e simulado serem do seu edital.')
       + '</p></div>'
       + '<span class="selo pa-selo">' + (eu.admin ? 'Admin' : eu.total ? 'Plano Total' : 'Plano Grátis') + '</span>'
       + '</div></section>';
@@ -197,7 +197,7 @@
         + '<div class="pista"><i class="am" style="width:' + pc(m.feitas, m.questoes) + '%"></i></div>'
         + '<div class="linha"><button class="sol" data-c="treinar" data-m="' + esc(m.materia) + '">Continuar questões</button></div>';
     } else {
-      h += '<p class="cinza">Escolha um curso e comece sua trilha — a revisão, o ponto fraco '
+      h += '<p class="cinza">Escolha um curso e comece sua trilha — a revisão '
         + 'e o simulado passam a ser do seu edital, e o progresso fica guardado aqui.</p>'
         + '<div class="linha"><a class="bt sol" href="#editais">Escolher meu curso</a>'
         + '<a class="bt" href="#questoes">Treino livre de questões</a></div>';
@@ -245,7 +245,9 @@
     h += '<div class="caixa pa-card"><h2>Seu progresso geral</h2>'
       + '<p class="cinza peq">Tudo que você já respondeu, de todos os cursos, cadernos e treinos.</p>';
     if (painel && painel.total > 0) {
-      var fraca = metodo ? null : materiaFraca(painel);
+      // Ponto fraco é do Total: sem o resumo do método, free não recebe
+      // matéria fraca nem pelo fallback (servidor já manda materias {}).
+      var fraca = (metodo || !eu.total) ? null : materiaFraca(painel);
       h += '<p class="pa-numero">' + pc(painel.certas, painel.total) + '%<span class="cinza"> de acertos</span></p>'
         + '<p class="cinza peq">' + n1(painel.total, 'questão resolvida', 'questões resolvidas')
         + ' · ' + painel.certas + ' certas · ' + painel.erradas + ' erradas</p>'

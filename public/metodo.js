@@ -2,7 +2,10 @@
    por matéria/tópico, revisão espaçada das erradas (1 → 3 → 7 dias) e
    simulado cronometrado com nota. Tudo rotulado por curso/origem
    (migration-painel-por-curso.sql): revisão em grupos curso/caderno/
-   simulado/treino livre, meta geral, ponto fraco do curso primeiro. O servidor (RPCs metodo_*, revisao_fila,
+   simulado/treino livre, meta geral, ponto fraco do curso primeiro.
+   Rebalanceamento Free x Total: ponto fraco/mapa/estatísticas, revisão
+   agrupada, meta ajustável e revisão comentada do simulado são do
+   Total; free vê vitrine com cadeado (dado pago nem vem no JSON). O servidor (RPCs metodo_*, revisao_fila,
    simulado_*) é quem manda: plano, cota, gabarito e nota vêm dele — aqui
    nada de premium é inventado nem liberado na tela.
 
@@ -286,23 +289,47 @@
           + '</b> foram das matérias do seu curso: ' + esc(nomeCurso(principal)) + '.</p>'
         : '');
     if (meta.cota) {
-      h += '<p class="peq cinza">Plano grátis: ' + (meta.cota.usadas || 0) + ' de ' + (meta.cota.limite || 30)
+      h += '<p class="peq cinza">Plano grátis: ' + (meta.cota.usadas || 0) + ' de ' + (meta.cota.limite || alvo)
         + ' questões da cota de hoje usadas. <a class="met-link" href="#planos">Sem limite no Total</a></p>';
     }
-    h += '<div class="linha met-ajustar"><label class="met-rotulo">Ajustar meta'
-      + '<select class="met-select" data-metodo-change="meta" aria-label="Meta diária de questões">'
-      + opcoes.map(function (n) {
-        return '<option value="' + n + '"' + (n === alvo ? ' selected' : '') + '>' + n + ' por dia</option>';
-      }).join('')
-      + '</select></label>'
-      + '<button type="button" class="sol" data-metodo="salvarMeta">Salvar</button></div>'
-      + (total ? '' : '<p class="peq cinza">No Total a meta vai até 100 por dia.</p>')
-      + '</article>';
+    if (total) {
+      h += '<div class="linha met-ajustar"><label class="met-rotulo">Ajustar meta'
+        + '<select class="met-select" data-metodo-change="meta" aria-label="Meta diária de questões">'
+        + opcoes.map(function (n) {
+          return '<option value="' + n + '"' + (n === alvo ? ' selected' : '') + '>' + n + ' por dia</option>';
+        }).join('')
+        + '</select></label>'
+        + '<button type="button" class="sol" data-metodo="salvarMeta">Salvar</button></div>';
+    } else {
+      h += '<p class="peq cinza">🔒 Meta fixa de ' + alvo + ' por dia no grátis. '
+        + 'No <a class="met-link" href="#planos">Total</a> você ajusta sua meta e vê seu histórico completo.</p>';
+    }
+    h += '</article>';
     return h;
+  }
+
+  // Vitrine do ponto fraco pro free: barras borradas SEM dado real
+  // (matéria/tópico/% nem vêm do servidor). Só o gancho + CTA.
+  function teaserFracoHTML(temPontoFraco) {
+    return '<article class="met-card met-travado"><p class="met-etiqueta">🔒 Seu ponto fraco · Plano Total</p>'
+      + '<h3 class="met-titulo">' + (temPontoFraco
+        ? 'Seu ponto fraco está pronto — desbloqueie no Total'
+        : 'Descubra seu ponto fraco no Total') + '</h3>'
+      + '<div class="met-borrado" aria-hidden="true">'
+      + '<p class="met-numero">••%<span class="cinza"> de acertos</span></p>'
+      + barraHTML(35, '') + barraHTML(55, '') + barraHTML(75, '')
+      + '</div>'
+      + '<p class="cinza">O método já sabe em qual matéria e tópico você mais erra. '
+      + 'No Total você vê o ponto fraco, o mapa completo por tópico e treina direto nele — '
+      + 'é onde cada questão vale mais ponto na prova.</p>'
+      + '<div class="linha"><a class="bt sol" href="#planos">Desbloquear meu ponto fraco</a></div></article>';
   }
 
   function cardFraco(resumo, ctx) {
     var esc = escDe(ctx), n1 = n1De(ctx), total = ehTotal(resumo, ctx);
+    if (!total) {
+      return teaserFracoHTML(!!(resumo.progresso && resumo.progresso.temPontoFraco));
+    }
     var fraco = (resumo.progresso && resumo.progresso.fraco) || null;
     var principalFraco = cursoPrincipal(resumo, ctx);
     var noCurso = !!(fraco && fraco.contexto === 'curso');
@@ -335,9 +362,6 @@
         + 'o tópico onde treinar rende mais ponto na prova.</p>'
         + '<div class="linha"><a class="bt sol" href="#questoes">Responder questões</a>'
         + '<a class="met-link" href="#painel">Ver meu mapa</a></div>';
-    }
-    if (!total) {
-      h += '<p class="peq cinza">🔒 O mapa completo de tópicos é do <a class="met-link" href="#planos">plano Total</a>.</p>';
     }
     return h + '</article>';
   }
@@ -379,8 +403,37 @@
   }
 
   function cardRevisao(resumo, ctx) {
-    var esc = escDe(ctx), n1 = n1De(ctx);
+    var esc = escDe(ctx), n1 = n1De(ctx), total = ehTotal(resumo, ctx);
     var rev = resumo.revisao || {};
+    if (!total) {
+      // Free: revisão geral, até 5/dia. Agrupar por curso/caderno = Total.
+      var restantes = typeof rev.restantesHoje === 'number' ? rev.restantesHoje : 5;
+      var hf = '<article class="met-card"><p class="met-etiqueta">Revisão das erradas · grátis</p>'
+        + '<h3 class="met-titulo">Revisão geral das erradas</h3>'
+        + '<p class="peq cinza">Suas erradas voltam em 1 → 3 → 7 dias. No grátis são '
+        + '<b>até 5 por dia</b>, misturadas; no Total a fila é completa e separada '
+        + 'por curso, caderno e simulado.</p>';
+      if (rev.vencidas > 0 && restantes > 0) {
+        hf += '<p><b>' + n1(rev.vencidas, 'questão vencida', 'questões vencidas') + '</b> esperando'
+          + ' · hoje você ainda revisa <b>' + restantes + '</b>.</p>'
+          + '<div class="linha"><button type="button" class="sol" data-metodo="comecarRevisao"'
+          + ' data-rotulo="Revisão geral das erradas">Revisar até ' + Math.min(5, restantes, rev.vencidas)
+          + ' agora</button><a class="met-link" href="#planos">Fila completa no Total</a></div>';
+      } else if (rev.vencidas > 0) {
+        hf += '<p class="cinza">Você já revisou as 5 grátis de hoje 💀 '
+          + n1(rev.vencidas, 'questão continua', 'questões continuam') + ' na fila pra amanhã.</p>'
+          + '<div class="linha"><a class="bt sol" href="#planos">Revisar tudo no Total</a></div>';
+      } else {
+        hf += '<p class="cinza">Você está em dia 💀'
+          + (rev.proxima ? ' Próxima revisão em <b>' + dataCurta(rev.proxima) + '</b>.' : ' Nenhuma errada na fila.')
+          + '</p>';
+      }
+      if (rev.bloqueadasPremium > 0) {
+        hf += '<p class="peq cinza">🔒 ' + n1(rev.bloqueadasPremium, 'questão premium', 'questões premium')
+          + ' da fila só revisa no <a class="met-link" href="#planos">Total</a>.</p>';
+      }
+      return hf + '<div class="linha"><a class="met-link" href="#revisao">Abrir a tela de revisão</a></div></article>';
+    }
     var principal = cursoPrincipal(resumo, ctx);
     var grupos = gruposRevisao(resumo);
     var h = '<article class="met-card"><p class="met-etiqueta">Revisão das erradas</p>'
@@ -531,23 +584,9 @@
           }).join('');
       }).join('') + '</div>';
     } else {
-      // Free: matérias resumidas + mapa de tópicos trancado (topicos vem
-      // null do servidor; não inventamos dado que ele não mandou)
-      var materias = prog.materias || [];
-      h += '<div class="caixa met-bloco"><h3>Progresso por matéria</h3>'
-        + (materias.length ? materias.map(function (m) {
-          return linhaProgresso(m, ctx, m.materia,
-            m.questoesBanco ? 'banco: ' + n1(m.questoesBanco, 'questão', 'questões') : '',
-            botaoTreinar(ctx, m.materia, ''));
-        }).join('') : '<p class="cinza">Suas matérias aparecem aqui depois da primeira resposta.</p>')
-        + '</div>';
-      if (!total) {
-        h += '<article class="met-card met-travado"><p class="met-etiqueta">🔒 Plano Total</p>'
-          + '<h3 class="met-titulo">Mapa de tópicos completo é do Total</h3>'
-          + '<p class="cinza">No Total você vê seu acerto em cada assunto de cada matéria, '
-          + 'com os tópicos mais fracos no topo e treino direto neles. É o atalho pra subir a nota.</p>'
-          + '<div class="linha"><a class="bt sol" href="#planos">Conhecer o plano Total</a></div></article>';
-      }
+      // Free: só o geral acima. Ponto fraco + mapa por matéria/tópico são
+      // do Total (nem vêm no JSON) — aqui é vitrine borrada + CTA.
+      h += teaserFracoHTML(!!prog.temPontoFraco);
     }
     return h + '</section>';
   }
@@ -562,14 +601,19 @@
     REV.sessaoMax = rev.sessaoMax || 0;
     REV.vencidas = rev.vencidas || 0;
     REV.resumo = resumo;
+    var totalRev = ehTotal(resumo, ctx);
     var h = '<section class="faixa met-hero"><p class="met-etiqueta">Método Bizu Militar</p>'
-      + '<h1>' + (principal
+      + '<h1>' + (totalRev && principal
         ? 'Revisão do seu curso: ' + esc(nomeCurso(principal))
         : 'Revisão geral das erradas') + '</h1>'
       + '<p>Errou uma questão? Ela volta pra você em <b>1 dia</b>. Acertou na revisão, '
       + 'volta em <b>3 dias</b> pra confirmar — e depois em <b>7 dias</b>. '
-      + 'Cada grupo abaixo é uma sessão separada: do seu curso, de um caderno, '
-      + 'de um simulado ou do treino livre. Nada misturado sem rótulo.</p>'
+      + (totalRev
+        ? 'Cada grupo abaixo é uma sessão separada: do seu curso, de um caderno, '
+          + 'de um simulado ou do treino livre. Nada misturado sem rótulo.'
+        : 'No plano grátis são <b>até 5 por dia</b>, na revisão geral. No Total a fila '
+          + 'é completa e separada por curso, caderno e simulado.')
+      + '</p>'
       + '<div class="linha met-intervalos" aria-label="Intervalos da revisão">'
       + '<span class="met-passo">Errou</span><span aria-hidden="true">→</span>'
       + '<span class="met-passo">1 dia</span><span aria-hidden="true">→</span>'
@@ -580,10 +624,37 @@
       + ((REV.erroCodigo === 'plano' || REV.erroCodigo === 'limite')
         ? ' <a href="#planos"><b>Conhecer o plano Total</b></a>' : '') + '</p>';
 
-    if (!principal) {
+    if (!principal && totalRev) {
       h += '<article class="met-card">' + conviteEscolherCurso(ctx) + '</article>';
     }
-    if (grupos.length) {
+    if (!totalRev) {
+      var restantesRev = typeof rev.restantesHoje === 'number' ? rev.restantesHoje : 5;
+      if (rev.vencidas > 0 && restantesRev > 0) {
+        h += '<article class="met-card"><p class="met-etiqueta">Pra hoje · revisão geral</p>'
+          + '<p class="met-numero">' + rev.vencidas + '<span class="cinza"> '
+          + (rev.vencidas === 1 ? 'questão vencida' : 'questões vencidas') + '</span></p>'
+          + '<p class="peq cinza">Hoje você ainda revisa <b>' + restantesRev + '</b> no grátis.</p>'
+          + '<div class="linha"><button type="button" class="sol" data-metodo="comecarRevisao"'
+          + ' data-rotulo="Revisão geral das erradas">Começar revisão (até '
+          + Math.min(5, restantesRev, rev.vencidas) + ')</button>'
+          + '<a class="met-link" href="#planos">Fila completa no Total</a></div></article>';
+      } else if (rev.vencidas > 0) {
+        h += '<article class="met-card met-travado"><p class="met-etiqueta">🔒 5 de hoje revisadas</p>'
+          + '<p class="cinza">Você já revisou as 5 grátis de hoje. '
+          + n1(rev.vencidas, 'questão continua', 'questões continuam')
+          + ' na fila — amanhã libera mais 5, ou revise tudo agora no Total, '
+          + 'separado por curso e caderno.</p>'
+          + '<div class="linha"><a class="bt sol" href="#planos">Revisar tudo no Total</a></div></article>';
+      } else {
+        h += '<article class="met-card"><p class="met-etiqueta">Pra hoje</p>'
+          + '<p class="met-numero">Em dia 💀</p>'
+          + '<p class="cinza">' + (rev.proxima
+            ? 'Nenhuma revisão vencida. A próxima cai em <b>' + dataBR(rev.proxima) + '</b>.'
+            : 'Sua fila está vazia: nenhuma errada esperando revisão. Continue resolvendo questões novas.')
+          + '</p><div class="linha"><a class="bt sol" href="#questoes">Resolver questões novas</a>'
+          + '<a class="met-link" href="#simulado">Fazer um simulado</a></div></article>';
+      }
+    } else if (grupos.length) {
       h += grupos.map(function (g) {
         return '<article class="met-card">' + linhaGrupoRevisao(g, ctx, rev.sessaoMax)
           + (g.totalFila > g.vencidas
@@ -619,7 +690,7 @@
     guardarCtx(ctx);
     if (!ctx || !ctx.S || !ctx.S.eu) {
       return conviteVisitante('Entre para revisar suas erradas',
-        'Com a conta grátis, cada questão que você erra entra na fila de revisão espaçada (1 → 3 → 7 dias) e volta na hora certa pra fixar.');
+        'Com a conta grátis, cada questão que você erra entra na fila de revisão espaçada (1 → 3 → 7 dias) — até 5 por dia. No Total, a fila completa separada por curso e caderno.');
     }
     REV.erro = ''; REV.erroCodigo = '';
     try {
@@ -734,13 +805,13 @@
 
     h += '<div class="met-campo"><span class="met-rotulo" id="met-qtd-rotulo">Quantas questões?</span>'
       + '<div class="met-chips" role="group" aria-labelledby="met-qtd-rotulo">'
-      + [10, 20, 30].map(function (n) { return chip('quantidade', n, String(n), p.quantidade === n); }).join('')
-      + [50, 80].map(function (n) {
+      + (total ? [10, 20, 30] : [10, 20]).map(function (n) { return chip('quantidade', n, String(n), p.quantidade === n); }).join('')
+      + (total ? [50, 80] : [30, 50, 80]).map(function (n) {
         return total
           ? chip('quantidade', n, String(n), p.quantidade === n)
           : '<a class="chip met-chip-travado" href="#planos" aria-label="' + n + ' questões, só no plano Total">🔒 ' + n + '</a>';
       }).join('') + '</div>'
-      + (total ? '' : '<p class="peq cinza">Simulados de 50 e 80 questões são do <a href="#planos">plano Total</a>.</p>')
+      + (total ? '' : '<p class="peq cinza">Simulados de 30, 50 e 80 questões são do <a href="#planos">plano Total</a>.</p>')
       + '</div>';
 
     h += '<label class="met-campo">Tempo de prova'
@@ -756,9 +827,10 @@
       + (total
         ? '<li>Simulados <b>ilimitados</b>, quando quiser.</li>'
           + '<li>Inclui questões <b>premium</b> e de bancas anteriores.</li>'
-          + '<li>Até 80 questões por simulado.</li>'
-        : '<li><b>1 simulado por semana</b> no plano grátis.</li>'
-          + '<li>As questões contam na sua <b>cota diária de 30</b>.</li>'
+          + '<li>Até 80 questões, com desempenho por matéria e revisão comentada.</li>'
+        : '<li><b>1 simulado por semana</b>, até 20 questões, no plano grátis.</li>'
+          + '<li>As questões contam na sua <b>cota diária' + (st.cotaLimite ? ' de ' + st.cotaLimite : '') + '</b>.</li>'
+          + '<li>Resultado com <b>nota e % geral</b>; por matéria e revisão comentada são do Total.</li>'
           + '<li>Sem questões premium (são do Total).</li>')
       + '<li>O relógio não para: zerou, entrega sozinho.</li></ul></div>';
 
@@ -861,7 +933,9 @@
   function resultadoHTML(ctx) {
     var esc = escDe(ctx), r = SIM.resultado || {};
     var percentual = r.percentual != null ? r.percentual : pc(r.certas || 0, r.total || 0);
-    var h = heroSimulado('Resultado do seu simulado — confira a revisão comentada questão por questão.')
+    var h = heroSimulado(r.revisaoBloqueada
+      ? 'Resultado do seu simulado — nota e % geral no grátis; revisão comentada no Total.'
+      : 'Resultado do seu simulado — confira a revisão comentada questão por questão.')
       + '<section class="faixa"><div class="pilha">' + erroHTML(SIM.erro, SIM.erroCodigo)
       + '<article class="met-card met-resultado"><p class="met-etiqueta">' + esc(r.titulo || 'Simulado') + '</p>'
       + '<p class="met-nota">' + notaBR(r.nota) + '</p>'
@@ -870,7 +944,7 @@
       + (r.tempoUsadoSeg != null ? ' · tempo usado: ' + rotuloTempo(r.tempoUsadoSeg) : '')
       + (r.entregueEm ? ' · ' + dataBR(r.entregueEm) : '') + '</p>'
       + (r.cota ? '<p class="peq cinza">Plano grátis: ' + (r.cota.usadas || 0) + ' de '
-        + (r.cota.limite || 30) + ' questões da cota de hoje usadas.</p>' : '')
+        + (r.cota.limite || '') + ' questões da cota de hoje usadas.</p>' : '')
       + '<div class="linha"><button type="button" class="sol" data-metodo="copiarResultado">Copiar resultado</button>'
       + '<button type="button" data-metodo="compartilharResultado">Compartilhar</button>'
       + '<button type="button" data-metodo="novoSimulado">Novo simulado</button></div></article>';
@@ -884,6 +958,15 @@
         }).join('') + '</div>';
     }
 
+    if (r.revisaoBloqueada) {
+      h += '<article class="met-card met-travado"><p class="met-etiqueta">🔒 Revisão comentada · Plano Total</p>'
+        + '<h3 class="met-titulo">Veja onde você perdeu ponto</h3>'
+        + '<div class="met-borrado" aria-hidden="true">' + barraHTML(40, '') + barraHTML(65, '') + barraHTML(85, '') + '</div>'
+        + '<p class="cinza">No Total, o resultado abre <b>por matéria</b> e questão por questão, '
+        + 'com gabarito e comentário. Suas erradas já entraram na '
+        + '<a class="met-link" href="#revisao">revisão espaçada</a> (5 por dia no grátis).</p>'
+        + '<div class="linha"><a class="bt sol" href="#planos">Ver minha revisão comentada</a></div></article>';
+    }
     var itens = r.revisaoItens || [];
     if (itens.length) {
       h += '<div class="caixa met-bloco"><h2>Revisão comentada</h2>'
@@ -920,7 +1003,7 @@
     guardarCtx(ctx);
     if (!ctx || !ctx.S || !ctx.S.eu) {
       return conviteVisitante('Entre para fazer simulado cronometrado',
-        'Com a conta grátis você faz 1 simulado por semana, com nota e revisão comentada. No Total, ilimitado.');
+        'Com a conta grátis você faz 1 simulado por semana (até 20 questões), com nota. No Total, ilimitado com revisão comentada.');
     }
     // já está numa prova/resultado nesta sessão: repinta o estado atual
     if ((SIM.fase === 'prova' && SIM.aberto) || (SIM.fase === 'resultado' && SIM.resultado)) {
@@ -1382,6 +1465,10 @@
     cursoPrincipal: cursoPrincipal,
     nomeCurso: nomeCurso,
     gruposRevisao: gruposRevisao,
+    teaserFracoHTML: teaserFracoHTML,
+    revisaoInnerHTML: revisaoInnerHTML,
+    resultadoHTML: resultadoHTML,
+    cardFracoHTML: cardFraco,
     grupoPorChave: grupoPorChave,
     pedidoRevisao: pedidoRevisao,
     linhaGrupoRevisao: linhaGrupoRevisao,
