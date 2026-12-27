@@ -107,6 +107,72 @@
     return ids.length ? { id: ids[0], nome: ids[0] } : null;
   }
 
+  /* Desempenho estilo QConcursos: período + círculo + dificuldade +
+     disciplinas. Free: resumo; disciplinas são Total (servidor manda null). */
+  var PERIODOS = [[1, 'Hoje'], [7, 'Últimos 7 dias'], [15, 'Últimos 15 dias'],
+    [30, 'Últimos 30 dias'], [0, 'Desde o início']];
+  var NIVEIS = { 1: 'Fácil', 2: 'Médio', 3: 'Difícil' };
+  function desempenhoHTML(d, esc) {
+    esc = esc || escPadrao;
+    if (!d) return '<p class="cinza peq">Desempenho indisponível agora.</p>';
+    var total = d.total || 0, certas = d.certas || 0, erradas = d.erradas || 0;
+    var pct = pc(certas, total);
+    var R = 52, C = 2 * Math.PI * R;
+    var h = '<div class="pa-des-topo"><h2>Meu desempenho</h2>'
+      + '<div class="pa-periodos" role="tablist" aria-label="Período">'
+      + PERIODOS.map(function (p) {
+          return '<button role="tab" aria-selected="' + (d.dias === p[0]) + '" data-c="periodoDesempenho" data-dias="' + p[0] + '">' + p[1] + '</button>';
+        }).join('') + '</div></div>';
+    if (!total) {
+      return h + '<p class="cinza">Nenhuma questão resolvida neste período. '
+        + '<a href="#questoes">Resolver agora</a> e seu gráfico nasce aqui.</p>';
+    }
+    h += '<div class="pa-des-grade"><div class="pa-des-circulo">'
+      + '<svg viewBox="0 0 128 128" role="img" aria-label="' + total + ' questões resolvidas, ' + pct + '% de acerto">'
+      + '<circle cx="64" cy="64" r="' + R + '" class="pa-anel-fundo"/>'
+      + '<circle cx="64" cy="64" r="' + R + '" class="pa-anel-erros" stroke-dasharray="' + C + '" stroke-dashoffset="0"/>'
+      + '<circle cx="64" cy="64" r="' + R + '" class="pa-anel-acertos" stroke-dasharray="' + (C * certas / total) + ' ' + C + '"/>'
+      + '</svg><div class="pa-des-centro"><b>' + total.toLocaleString('pt-BR') + '</b>'
+      + '<span>questões resolvidas</span></div></div>'
+      + '<div class="pa-des-legenda"><span><i class="pa-ponto acerto"></i>' + pct + '% · '
+      + certas.toLocaleString('pt-BR') + ' acertos</span>'
+      + '<span><i class="pa-ponto erro"></i>' + pc(erradas, total) + '% · '
+      + erradas.toLocaleString('pt-BR') + ' erros</span>'
+      + '<b class="pa-des-pct">' + pct + '% de acerto</b></div>'
+      + '<div class="pa-des-dificuldade"><h3>Dificuldade das questões resolvidas</h3>'
+      + (d.dificuldade || []).map(function (x) {
+          return '<div class="pa-barra-linha"><span>' + (NIVEIS[x.nivel] || x.nivel) + '</span>'
+            + '<div class="pa-barra"><i style="width:' + pc(x.total, total) + '%"></i></div>'
+            + '<b>' + pc(x.total, total) + '%</b>'
+            + '<small class="cinza">' + x.total + ' · ' + pc(x.certas, x.total) + '% acerto</small></div>';
+        }).join('') + '</div>';
+    // Lateral escura: desempenho por disciplinas (Total)
+    h += '<aside class="pa-des-disciplinas"><h3>Desempenho por disciplinas</h3>';
+    if (d.disciplinasBloqueadas || !d.disciplinas) {
+      h += '<div class="pa-des-borrado" aria-hidden="true">'
+        + [82, 64, 47, 71].map(function (v) {
+            return '<div class="pa-disc"><span>Disciplina</span><b>' + v + '%</b>'
+              + '<div class="pa-barra"><i style="width:' + v + '%"></i></div></div>';
+          }).join('') + '</div>'
+        + '<p>Seu desempenho por matéria está pronto — desbloqueie no Total.</p>'
+        + '<a class="bt sol pa-des-analisar" href="#planos">Desbloquear no Total</a>';
+    } else if (!d.disciplinas.length) {
+      h += '<p>Suas disciplinas aparecem depois da primeira resposta.</p>';
+    } else {
+      var fraca = d.disciplinas[0];
+      h += d.disciplinas.slice(0, 6).map(function (m) {
+        var p = pc(m.certas, m.total);
+        return '<div class="pa-disc"><span>' + esc(m.materia) + '</span><b>' + p + '%</b>'
+          + '<div class="pa-barra"><i style="width:' + p + '%"></i></div>'
+          + '<small>' + m.certas + '/' + m.total + '</small></div>';
+      }).join('')
+        + '<div class="pa-des-acoes">'
+        + '<button class="sol" data-c="treinar" data-m="' + esc(fraca.materia) + '">Treinar ponto fraco</button>'
+        + '<a class="bt pa-des-analisar" href="#painel">Analisar</a></div>';
+    }
+    return h + '</aside></div>';
+  }
+
   /* Ordem do painel (sem embolar): saudação com o curso do aluno, depois
      Hoje (meta geral) -> Revisão (por curso/caderno/treino) -> Continuar
      -> Ponto fraco -> Simulado -> Caveira -> prova -> Progresso geral ->
@@ -153,6 +219,9 @@
       + kpi(pctK, 'de acertos no geral')
       + kpi(revK, revK === 1 ? 'revisão vencida' : 'revisões vencidas')
       + '</div>';
+
+    h += '<div class="pa-desempenho" id="pa-desempenho">'
+      + desempenhoHTML(ctx.desempenho, esc) + '</div>';
 
     h += '<div class="pa-secoes">';
 
@@ -261,28 +330,6 @@
         + '</div>';
     }
 
-    // 9. Progresso geral (o mapa por matéria/tópico mora em #painel)
-    h += '<div class="pa-linha"><h2>Seu progresso geral</h2>'
-      + '<p class="cinza peq">Tudo que você já respondeu, de todos os cursos, cadernos e treinos.</p>';
-    if (painel && painel.total > 0) {
-      // Ponto fraco é do Total: sem o resumo do método, free não recebe
-      // matéria fraca nem pelo fallback (servidor já manda materias {}).
-      var fraca = (metodo || !eu.total) ? null : materiaFraca(painel);
-      h += '<p class="pa-numero">' + pc(painel.certas, painel.total) + '%<span class="cinza"> de acertos</span></p>'
-        + '<p class="cinza peq">' + n1(painel.total, 'questão resolvida', 'questões resolvidas')
-        + ' · ' + painel.certas + ' certas · ' + painel.erradas + ' erradas</p>'
-        + (fraca
-          ? '<p>Matéria pra reforçar (geral): <b>' + esc(fraca.materia) + '</b> '
-            + '<span class="cinza peq">(' + pc(fraca.certas, fraca.total) + '% em ' + n1(fraca.total, 'questão', 'questões') + ')</span></p>'
-            + '<div class="linha"><button class="sol" data-c="treinar" data-m="' + esc(fraca.materia) + '">Treinar ' + esc(fraca.materia) + '</button>'
-            + '<a class="bt" href="#painel">Ver mapa completo</a></div>'
-          : '<a class="bt" href="#painel">Ver mapa de progresso</a>');
-    } else {
-      h += '<p class="cinza">Você ainda não respondeu nenhuma questão. A primeira é a mais importante — depois o site mostra onde você está forte e onde precisa reforçar.</p>'
-        + '<a class="bt sol" href="#questoes">Responder a primeira questão</a>';
-    }
-    h += '</div>';
-
     h += '</div>'; // fecha .pa-secoes
 
     // Atalhos rápidos, no pé do quadro
@@ -318,16 +365,20 @@
       return Promise.resolve().then(function () { return ctx.api(acao); })
         .catch(function () { return null; });
     };
+    var pega2 = function (acao, corpo) {
+      return Promise.resolve().then(function () { return ctx.api(acao, corpo); })
+        .catch(function () { return null; });
+    };
     return Promise.all([pega('painel'), pega('perfil'), pega('cadernos'), pega('assistenteStatus'),
-      ctx.metodo ? pega('metodoResumo') : Promise.resolve(null)])
+      ctx.metodo ? pega('metodoResumo') : Promise.resolve(null), pega2('desempenho', { dias: 30 })])
       .then(function (r) {
         ctx.painel = r[0]; ctx.perfil = r[1]; ctx.cadernos = r[2]; ctx.status = r[3];
-        ctx.metodoResumo = r[4];
+        ctx.metodoResumo = r[4]; ctx.desempenho = r[5];
         return montar(ctx);
       });
   }
 
-  var BizuPainel = { tela: tela, montar: montar, continuar: continuar, metaDoDia: metaDoDia, proximaProva: proximaProva, materiaFraca: materiaFraca, cursoPrincipalPainel: cursoPrincipalPainel };
+  var BizuPainel = { tela: tela, montar: montar, continuar: continuar, metaDoDia: metaDoDia, proximaProva: proximaProva, materiaFraca: materiaFraca, cursoPrincipalPainel: cursoPrincipalPainel, desempenhoHTML: desempenhoHTML };
   if (typeof window !== 'undefined') window.BizuPainel = BizuPainel;
   if (typeof module !== 'undefined' && module.exports) module.exports = BizuPainel;
 })();
