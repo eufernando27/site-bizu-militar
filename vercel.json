@@ -1,5 +1,6 @@
 {
   "cleanUrls": false,
+  "redirects": [{"source": "/:path*", "has": [{"type": "host", "value": "site-bizu-militar.vercel.app"}], "destination": "https://www.bizumilitar.com/:path*", "permanent": false}],
   "rewrites": [
     { "source": "/sitemap.xml", "destination": "https://ubetzazgfwdclqreagiq.supabase.co/functions/v1/noticias-seo?sitemap=1" },
     { "source": "/llms.txt", "destination": "https://ubetzazgfwdclqreagiq.supabase.co/functions/v1/noticias-seo?llms=1" },
