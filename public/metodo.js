@@ -850,7 +850,7 @@
     var esc = escDe(ctx);
     var hist = (SIM.status && SIM.status.historico) || [];
     if (!hist.length) return '';
-    return '<div class="caixa met-bloco"><h2>Seus últimos simulados</h2>'
+    return '<div class="caixa met-bloco"><h2>Seus últimos simulados</h2><p class="cinza peq">Todos ficam em <a href="#simulados">Meu perfil → Meus simulados</a>, junto com os do Caveira.</p>'
       + hist.map(function (item) {
         return '<div class="item"><span><b>' + esc(item.titulo || 'Simulado') + '</b><br>'
           + '<span class="cinza peq">' + (item.entregueEm ? dataBR(item.entregueEm) + ' · ' : '')
