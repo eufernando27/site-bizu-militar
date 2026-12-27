@@ -1,51 +1,38 @@
 {
   "cleanUrls": false,
-  "rewrites": {
-    "beforeFiles": [
-      {
-        "source": "/sitemap.xml",
-        "destination": "https://ubetzazgfwdclqreagiq.supabase.co/functions/v1/noticias-seo?sitemap=1"
-      },
-      {
-        "source": "/llms.txt",
-        "destination": "https://ubetzazgfwdclqreagiq.supabase.co/functions/v1/noticias-seo?llms=1"
-      },
-      {
-        "source": "/noticias",
-        "destination": "https://ubetzazgfwdclqreagiq.supabase.co/functions/v1/noticias-seo?indice=1"
-      },
-      {
-        "source": "/noticias/",
-        "destination": "https://ubetzazgfwdclqreagiq.supabase.co/functions/v1/noticias-seo?indice=1"
-      },
-      {
-        "source": "/noticias/:slug((?!.*\\.(?:html|jpg|png)$).+)",
-        "destination": "https://ubetzazgfwdclqreagiq.supabase.co/functions/v1/noticias-seo?slug=:slug"
-      }
-    ],
-    "afterFiles": [
-      {
-        "source": "/admin",
-        "destination": "/admin.html"
-      }
-    ]
-  },
+  "rewrites": [
+    {
+      "source": "/sitemap.xml",
+      "destination": "https://ubetzazgfwdclqreagiq.supabase.co/functions/v1/noticias-seo?sitemap=1"
+    },
+    {
+      "source": "/llms.txt",
+      "destination": "https://ubetzazgfwdclqreagiq.supabase.co/functions/v1/noticias-seo?llms=1"
+    },
+    {
+      "source": "/noticias",
+      "destination": "https://ubetzazgfwdclqreagiq.supabase.co/functions/v1/noticias-seo?indice=1"
+    },
+    {
+      "source": "/noticias/",
+      "destination": "https://ubetzazgfwdclqreagiq.supabase.co/functions/v1/noticias-seo?indice=1"
+    },
+    {
+      "source": "/noticias/:slug((?!.*\\.(?:html|jpg|png)$).+)",
+      "destination": "https://ubetzazgfwdclqreagiq.supabase.co/functions/v1/noticias-seo?slug=:slug"
+    },
+    {
+      "source": "/admin",
+      "destination": "/admin.html"
+    }
+  ],
   "headers": [
     {
       "source": "/",
       "headers": [
-        {
-          "key": "X-Content-Type-Options",
-          "value": "nosniff"
-        },
-        {
-          "key": "X-Frame-Options",
-          "value": "SAMEORIGIN"
-        },
-        {
-          "key": "Referrer-Policy",
-          "value": "strict-origin-when-cross-origin"
-        },
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "X-Frame-Options", "value": "SAMEORIGIN" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
         {
           "key": "Content-Security-Policy",
           "value": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; worker-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://i.ytimg.com https://*.supabase.co; connect-src 'self' https://*.supabase.co wss://*.supabase.co; frame-src https://www.youtube-nocookie.com; object-src 'none'; base-uri 'none'; form-action 'self'"
@@ -54,18 +41,9 @@
     },
     {
       "headers": [
-        {
-          "key": "X-Content-Type-Options",
-          "value": "nosniff"
-        },
-        {
-          "key": "X-Frame-Options",
-          "value": "SAMEORIGIN"
-        },
-        {
-          "key": "Referrer-Policy",
-          "value": "strict-origin-when-cross-origin"
-        },
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "X-Frame-Options", "value": "SAMEORIGIN" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
         {
           "key": "Content-Security-Policy",
           "value": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; worker-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://i.ytimg.com https://*.supabase.co; connect-src 'self' https://*.supabase.co wss://*.supabase.co; frame-src https://www.youtube-nocookie.com; object-src 'none'; base-uri 'none'; form-action 'self'"
@@ -75,18 +53,9 @@
     },
     {
       "headers": [
-        {
-          "key": "X-Content-Type-Options",
-          "value": "nosniff"
-        },
-        {
-          "key": "X-Frame-Options",
-          "value": "SAMEORIGIN"
-        },
-        {
-          "key": "Referrer-Policy",
-          "value": "strict-origin-when-cross-origin"
-        },
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "X-Frame-Options", "value": "SAMEORIGIN" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
         {
           "key": "Content-Security-Policy",
           "value": "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://sdk.mercadopago.com https://*.mercadopago.com https://*.mercadolibre.com https://*.mlstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://*.mercadopago.com https://*.mlstatic.com; font-src 'self' data: https://fonts.gstatic.com https://*.mlstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.mercadopago.com https://*.mercadolibre.com https://*.mlstatic.com; frame-src https:; form-action 'self' https:; object-src 'none'; base-uri 'none'"
