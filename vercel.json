@@ -1,11 +1,35 @@
 {
   "cleanUrls": false,
-  "rewrites": [
-    {
-      "source": "/admin",
-      "destination": "/admin.html"
-    }
-  ],
+  "rewrites": {
+    "beforeFiles": [
+      {
+        "source": "/sitemap.xml",
+        "destination": "https://ubetzazgfwdclqreagiq.supabase.co/functions/v1/noticias-seo?sitemap=1"
+      },
+      {
+        "source": "/llms.txt",
+        "destination": "https://ubetzazgfwdclqreagiq.supabase.co/functions/v1/noticias-seo?llms=1"
+      },
+      {
+        "source": "/noticias",
+        "destination": "https://ubetzazgfwdclqreagiq.supabase.co/functions/v1/noticias-seo?indice=1"
+      },
+      {
+        "source": "/noticias/",
+        "destination": "https://ubetzazgfwdclqreagiq.supabase.co/functions/v1/noticias-seo?indice=1"
+      },
+      {
+        "source": "/noticias/:slug((?!.*\\.(?:html|jpg|png)$).+)",
+        "destination": "https://ubetzazgfwdclqreagiq.supabase.co/functions/v1/noticias-seo?slug=:slug"
+      }
+    ],
+    "afterFiles": [
+      {
+        "source": "/admin",
+        "destination": "/admin.html"
+      }
+    ]
+  },
   "headers": [
     {
       "source": "/",
