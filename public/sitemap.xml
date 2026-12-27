@@ -13,6 +13,12 @@
     <priority>0.9</priority>
   </url>
   <url>
+    <loc>https://site-bizu-militar.vercel.app/noticias/edital-cfo-pmerj-2026-100-vagas.html</loc>
+    <lastmod>2026-12-27</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
     <loc>https://site-bizu-militar.vercel.app/termos.html</loc>
     <lastmod>2026-12-25</lastmod>
     <changefreq>yearly</changefreq>
