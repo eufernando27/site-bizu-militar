@@ -1,0 +1,11 @@
+# Bizu Militar
+
+> Bizu de quem estuda todo dia
+
+O Bizu Militar e uma plataforma de preparacao para concursos militares, com conteudo de estudo, provas, questoes e noticias sobre editais e concursos das Forcas Armadas e forcas auxiliares, para ajudar o candidato a estudar todos os dias com organizacao e constancia.
+
+## Links
+
+- [Pagina inicial](https://www.bizumilitar.com/): apresentacao da plataforma, cursos e materiais de estudo para concursos militares.
+- [Noticias](https://www.bizumilitar.com/noticias): noticias, editais e atualizacoes sobre concursos militares.
+- [Termos](https://www.bizumilitar.com/termos.html): termos de uso da plataforma.
