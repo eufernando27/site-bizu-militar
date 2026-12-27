@@ -345,7 +345,18 @@ async function api(acao, corpo = {}) {
     // aparelho (trava anti-compartilhamento), plano e cota no servidor.
     if (acao === 'metodoResumo') return rpcNome('metodo_resumo', {});
     if (acao === 'metodoDefinirMeta') return rpcNome('metodo_definir_meta', { p_meta: corpo.meta });
-    if (acao === 'revisaoFila') return rpcNome('revisao_fila', { p_limite: corpo.limite ?? null });
+    // grupo: 'curso:<id>' | 'caderno:<id>' | 'simulado:<id>' | 'livre'
+    // (migration-painel-por-curso.sql); sem grupo = fila toda (compatível)
+    if (acao === 'revisaoFila') {
+      try {
+        return await rpcNome('revisao_fila', { p_limite: corpo.limite ?? null, p_grupo: corpo.grupo ?? null });
+      } catch (e) {
+        // front novo antes da migration-painel-por-curso: cai na RPC antiga
+        // (fila toda, sem grupo) em vez de quebrar a revisão
+        if (!/ainda não foi ligado/.test(e.message || '')) throw e;
+        return rpcNome('revisao_fila', { p_limite: corpo.limite ?? null });
+      }
+    }
     if (acao === 'simuladoStatus') return rpcNome('simulado_status', {});
     if (acao === 'simuladoIniciar') return rpcNome('simulado_iniciar', { p_pedido: corpo.pedido || {} });
     if (acao === 'simuladoSalvar') return rpcNome('simulado_salvar', { p_id: corpo.id || '', p_respostas: corpo.respostas || {} });

@@ -3,7 +3,9 @@
    Dados reais, sem inventar: api('painel') traz total/certas/erradas,
    matérias, semana (14 dias), sequência e cota do dia; api('perfil') traz
    cursos seguidos e matérias em andamento; api('cadernos') os cadernos;
-   api('assistenteStatus') os usos do Caveira. Se alguma chamada falhar,
+   api('assistenteStatus') os usos do Caveira. Ordem: Hoje -> Revisão
+   (por curso/caderno/treino) -> Continuar -> Ponto fraco -> Simulado ->
+   Caveira -> prova -> Progresso geral. Se alguma chamada falhar,
    o bloco some com elegância e o resto do painel aparece.
    A lógica de montar os blocos é pura (montar) para testar com dados fake. */
 (function () {
@@ -81,27 +83,97 @@
 
   /* ---------- HTML ---------- */
 
+  // Curso principal do aluno (1º seguido): do contexto do servidor, do
+  // perfil ou de S.eu.cursos + S.concursos. null = ainda não escolheu.
+  function cursoPrincipalPainel(ctx) {
+    var resumo = ctx.metodoResumo;
+    if (resumo && resumo.contexto && resumo.contexto.cursoPrincipal) {
+      var c = resumo.contexto.cursoPrincipal;
+      return { id: c.id, nome: c.nome + (c.cargo ? ' — ' + c.cargo : '') };
+    }
+    var cursos = (ctx.perfil && ctx.perfil.cursos) || [];
+    if (cursos.length) {
+      return { id: cursos[0].id, nome: cursos[0].nome
+        + (cursos[0].cargo ? ' — ' + cursos[0].cargo : '') };
+    }
+    var ids = (ctx.S && ctx.S.eu && ctx.S.eu.cursos) || [];
+    var concursos = (ctx.S && ctx.S.concursos) || [];
+    for (var i = 0; i < concursos.length; i++) {
+      if (String(concursos[i].id) === String(ids[0])) {
+        return { id: concursos[i].id, nome: concursos[i].nome
+          + (concursos[i].cargo ? ' — ' + concursos[i].cargo : '') };
+      }
+    }
+    return ids.length ? { id: ids[0], nome: ids[0] } : null;
+  }
+
+  /* Ordem do painel (sem embolar): saudação com o curso do aluno, depois
+     Hoje (meta geral) -> Revisão (por curso/caderno/treino) -> Continuar
+     -> Ponto fraco -> Simulado -> Caveira -> prova -> Progresso geral ->
+     notícias -> questão do dia. Cada card diz o quê e de qual curso é. */
   function montar(ctx) {
     var S = ctx.S, eu = S.eu, esc = ctx.esc || escPadrao, ic = ctx.ic;
     var primeiro = String(eu.nome || '').trim().split(' ')[0] || 'guerreiro';
     var hora = new Date().getHours();
     var saudacao = hora < 12 ? 'Bom dia' : hora < 18 ? 'Boa tarde' : 'Boa noite';
     var painel = ctx.painel, perfil = ctx.perfil, status = ctx.status;
+    var curso = cursoPrincipalPainel(ctx);
+    var metodo = ctx.metodo && ctx.metodoResumo ? ctx.metodo : null;
 
     var h = '';
-    // 1. Saudação
+    // 1. Saudação, já dizendo qual é o curso do aluno
     h += '<section class="faixa pa-topo"><div class="pa-saudacao">'
       + ctx.avatar(eu.nome, eu.foto, 'grande', 'data-fp-eu')
       + '<div><h1>' + saudacao + ', ' + esc(primeiro) + '!</h1>'
-      + '<p class="pa-sub">Bora estudar um pouco hoje?</p></div>'
+      + '<p class="pa-sub">' + (curso
+        ? 'Seu curso: <b>' + esc(curso.nome) + '</b> — bora estudar um pouco hoje?'
+        : 'Você ainda não escolheu um curso. '
+          + '<a class="pa-link-curso" href="#editais">Escolher meu curso</a> '
+          + 'pra revisão e ponto fraco serem do seu edital.')
+      + '</p></div>'
       + '<span class="selo pa-selo">' + (eu.admin ? 'Admin' : eu.total ? 'Plano Total' : 'Plano Grátis') + '</span>'
       + '</div></section>';
 
     h += '<section class="faixa pa-grade">';
 
-    // 2. Continuar de onde parou
+    // 2. Hoje: meta + sequência (geral, rotulado no card do método).
+    // Sem o resumo do método, cai no card antigo, também rotulado geral.
+    if (metodo) {
+      h += metodo.cardHojeHTML(ctx.metodoResumo, ctx);
+      // 3. Revisão por grupo: curso / caderno / simulado / treino livre
+      h += metodo.cardRevisaoHTML(ctx.metodoResumo, ctx);
+    } else {
+      var meta = metaDoDia(painel, eu);
+      if (meta) {
+        h += '<div class="caixa pa-card"><h2>Hoje · meta geral</h2>'
+          + '<p class="cinza peq">Conta tudo que você resolver hoje, de qualquer curso ou treino.</p>'
+          + '<p class="pa-numero">' + meta.feitas + '<span class="cinza"> / ' + meta.meta + ' questões</span></p>'
+          + '<div class="pista" role="img" aria-label="' + meta.feitas + ' de ' + meta.meta + ' questões hoje">'
+          + '<i class="' + (meta.bateu ? 'v' : 'am') + '" style="width:' + Math.min(100, pc(meta.feitas, meta.meta)) + '%"></i></div>'
+          + '<p class="cinza peq">' + (meta.bateu
+            ? (eu.total ? 'Meta batida! Quem quer mais, resolve mais. 💀' : 'Você usou suas questões grátis de hoje. No Total, sem limite.')
+            : 'Faltam ' + n1(meta.meta - meta.feitas, 'questão', 'questões') + ' pra bater a meta.')
+          + '</p>'
+          + '<p class="pa-sequencia">' + (meta.sequencia
+            ? '🔥 ' + n1(meta.sequencia, 'dia seguido', 'dias seguidos') + ' estudando (geral)'
+            : 'Resolva 1 questão hoje pra começar sua sequência 🔥') + '</p>'
+          + (meta.bateu && !eu.total ? '<a class="bt sol" href="#planos">Questões sem limite no Total</a>' : '<a class="bt" href="#questoes">Resolver agora</a>')
+          + '</div>';
+      }
+      h += '<div class="caixa pa-card"><h2>'
+        + (curso ? 'Revisão do seu curso: ' + esc(curso.nome) : 'Revisão geral das erradas')
+        + '</h2><p class="cinza peq">Questões que você errou, voltando na hora certa (1 → 3 → 7 dias), '
+        + 'separadas por curso, caderno e treino livre.</p>'
+        + '<a class="bt sol" href="#revisao">Abrir revisão</a></div>';
+    }
+
+    // 4. Continuar de onde parou, dizendo de onde é
     var cont = continuar(perfil, ctx.cadernos);
-    h += '<div class="caixa pa-card pa-largo"><h2>Continuar de onde parou</h2>';
+    var tituloContinuar = !cont ? 'Comece pelo seu curso'
+      : cont.tipo === 'curso' ? 'Continuar no seu curso'
+      : cont.tipo === 'caderno' ? 'Continuar seu caderno'
+      : 'Continuar treino livre';
+    h += '<div class="caixa pa-card pa-largo"><h2>' + tituloContinuar + '</h2>';
     if (cont && cont.tipo === 'curso') {
       var c = cont.curso;
       h += '<p><b>' + esc(c.nome) + '</b></p>'
@@ -114,51 +186,37 @@
         + '<button class="liso mini remover-curso" data-c="removerCurso" data-painel="1" data-id="' + esc(c.id) + '" data-nome="' + esc(c.nome) + '" aria-label="Remover ' + esc(c.nome) + ' dos meus cursos">' + ic('lixo', 16) + 'Remover</button></div>';
     } else if (cont && cont.tipo === 'caderno') {
       var cad = cont.caderno, feitasCad = cad.certas + cad.erradas;
-      h += '<p><b>' + esc(cad.nome) + '</b></p>'
+      h += '<p><b>Caderno: ' + esc(cad.nome) + '</b></p>'
         + '<p class="cinza peq">' + feitasCad + ' de ' + n1(cad.total, 'questão', 'questões') + ' resolvidas</p>'
         + '<div class="pista"><i class="am" style="width:' + pc(feitasCad, cad.total) + '%"></i></div>'
         + '<div class="linha"><button class="sol" data-c="abrirCaderno" data-id="' + esc(cad.id) + '" data-n="' + esc(cad.nome) + '">Continuar caderno</button></div>';
     } else if (cont && cont.tipo === 'materia') {
       var m = cont.materia;
-      h += '<p><b>' + esc(m.materia) + '</b></p>'
+      h += '<p><b>' + esc(m.materia) + '</b> <span class="cinza peq">(treino livre, fora de um curso)</span></p>'
         + '<p class="cinza peq">' + m.feitas + ' de ' + m.questoes + ' questões</p>'
         + '<div class="pista"><i class="am" style="width:' + pc(m.feitas, m.questoes) + '%"></i></div>'
         + '<div class="linha"><button class="sol" data-c="treinar" data-m="' + esc(m.materia) + '">Continuar questões</button></div>';
     } else {
-      h += '<p class="cinza">Escolha um edital e comece sua trilha — seu progresso fica guardado aqui.</p>'
-        + '<div class="linha"><a class="bt sol" href="#editais">Ver editais</a>'
-        + '<a class="bt" href="#questoes">Resolver questões</a></div>';
+      h += '<p class="cinza">Escolha um curso e comece sua trilha — a revisão, o ponto fraco '
+        + 'e o simulado passam a ser do seu edital, e o progresso fica guardado aqui.</p>'
+        + '<div class="linha"><a class="bt sol" href="#editais">Escolher meu curso</a>'
+        + '<a class="bt" href="#questoes">Treino livre de questões</a></div>';
     }
     h += '</div>';
 
-    // 3. Método (metodo.js): meta ajustável + sequência, ponto fraco por
-    // tópico, revisão das erradas e simulado cronometrado. Sem o resumo
-    // (migration não rodada/sem rede), cai no card antigo de meta.
-    if (ctx.metodo && ctx.metodoResumo) {
-      h += ctx.metodo.cardsHTML(ctx.metodoResumo, ctx);
-    }
-    var meta = metaDoDia(painel, eu);
-    if (meta && !ctx.metodoResumo) {
-      h += '<div class="caixa pa-card"><h2>Meta de hoje</h2>'
-        + '<p class="pa-numero">' + meta.feitas + '<span class="cinza"> / ' + meta.meta + ' questões</span></p>'
-        + '<div class="pista" role="img" aria-label="' + meta.feitas + ' de ' + meta.meta + ' questões hoje">'
-        + '<i class="' + (meta.bateu ? 'v' : 'am') + '" style="width:' + Math.min(100, pc(meta.feitas, meta.meta)) + '%"></i></div>'
-        + '<p class="cinza peq">' + (meta.bateu
-          ? (eu.total ? 'Meta batida! Quem quer mais, resolve mais. 💀' : 'Você usou suas questões grátis de hoje. No Total, sem limite.')
-          : 'Faltam ' + n1(meta.meta - meta.feitas, 'questão', 'questões') + ' pra bater a meta.')
-        + '</p>'
-        + '<p class="pa-sequencia">' + (meta.sequencia
-          ? '🔥 ' + n1(meta.sequencia, 'dia seguido', 'dias seguidos') + ' estudando'
-          : 'Resolva 1 questão hoje pra começar sua sequência 🔥') + '</p>'
-        + (meta.bateu && !eu.total ? '<a class="bt sol" href="#planos">Questões sem limite no Total</a>' : '<a class="bt" href="#questoes">Resolver agora</a>')
-        + '</div>';
+    // 5. Ponto fraco (do curso primeiro) e 6. Simulado (do curso)
+    if (metodo) {
+      h += metodo.cardFracoHTML(ctx.metodoResumo, ctx);
+      h += metodo.cardSimuladoHTML(ctx.metodoResumo, ctx);
     }
 
-    // 4. Assistente Caveira
+    // 7. Assistente Caveira (simulado montado por IA — diferente do cronometrado)
     h += '<div class="caixa pa-card pa-caveira"><div class="linha">'
       + '<img src="img/logo-128.png" alt="" width="56" height="56">'
       + '<div><h2>Assistente Caveira</h2>'
-      + '<p class="cinza peq">' + (eu.total
+      + '<p class="cinza peq">Simulado montado por IA, do jeito que você pedir'
+      + (curso ? ' — pode pedir nas matérias do seu curso (' + esc(curso.nome) + ')' : '')
+      + '. ' + (eu.total
         ? 'Ilimitado no seu plano Total.'
         : status && typeof status.usosRestantes === 'number'
           ? (status.usosRestantes > 0
@@ -166,9 +224,9 @@
             : 'Seus simulados grátis acabaram — no Total é ilimitado.')
           : '2 simulados grátis por conta. No Total, ilimitado.')
       + '</p></div></div>'
-      + '<a class="bt forte" href="#assistente">Gerar simulado</a></div>';
+      + '<a class="bt forte" href="#assistente">Gerar simulado com o Caveira</a></div>';
 
-    // 5. Contagem regressiva da prova
+    // 8. Contagem regressiva da prova
     var prova = proximaProva(S.concursos, eu, ctx.hoje, ctx.aberto);
     if (prova) {
       var bloqueado = prova.aberto && !eu.total;
@@ -183,26 +241,27 @@
         + '</div>';
     }
 
-    // 6. Desempenho
-    h += '<div class="caixa pa-card"><h2>Seu desempenho</h2>';
+    // 9. Progresso geral (o mapa por matéria/tópico mora em #painel)
+    h += '<div class="caixa pa-card"><h2>Seu progresso geral</h2>'
+      + '<p class="cinza peq">Tudo que você já respondeu, de todos os cursos, cadernos e treinos.</p>';
     if (painel && painel.total > 0) {
-      var fraca = ctx.metodoResumo ? null : materiaFraca(painel);
+      var fraca = metodo ? null : materiaFraca(painel);
       h += '<p class="pa-numero">' + pc(painel.certas, painel.total) + '%<span class="cinza"> de acertos</span></p>'
         + '<p class="cinza peq">' + n1(painel.total, 'questão resolvida', 'questões resolvidas')
         + ' · ' + painel.certas + ' certas · ' + painel.erradas + ' erradas</p>'
         + (fraca
-          ? '<p>Matéria pra reforçar: <b>' + esc(fraca.materia) + '</b> '
+          ? '<p>Matéria pra reforçar (geral): <b>' + esc(fraca.materia) + '</b> '
             + '<span class="cinza peq">(' + pc(fraca.certas, fraca.total) + '% em ' + n1(fraca.total, 'questão', 'questões') + ')</span></p>'
             + '<div class="linha"><button class="sol" data-c="treinar" data-m="' + esc(fraca.materia) + '">Treinar ' + esc(fraca.materia) + '</button>'
-            + '<a class="bt" href="#painel">Ver tudo</a></div>'
-          : '<a class="bt" href="#painel">Ver desempenho completo</a>');
+            + '<a class="bt" href="#painel">Ver mapa completo</a></div>'
+          : '<a class="bt" href="#painel">Ver mapa de progresso</a>');
     } else {
       h += '<p class="cinza">Você ainda não respondeu nenhuma questão. A primeira é a mais importante — depois o site mostra onde você está forte e onde precisa reforçar.</p>'
         + '<a class="bt sol" href="#questoes">Responder a primeira questão</a>';
     }
     h += '</div>';
 
-    // 7. Notícias em destaque (slider no lugar do card único, sem duplicar)
+    // 10. Notícias em destaque (slider, sem duplicar)
     var noticia = (S.noticias || [])[0];
     if (noticia) {
       h += '<div class="pa-card pa-noticia"><h2 class="pa-titulo-fora">Notícias em destaque</h2>'
@@ -211,7 +270,7 @@
 
     h += '</section>';
 
-    // 8. Questão do dia (a caixa de questões continua)
+    // 11. Questão do dia
     if (ctx.questaoHTML) {
       h += '<section class="faixa clara"><div class="cabeca"><h2>Questão do dia</h2>'
         + '<a href="#questoes">Resolver mais</a></div>'
@@ -235,7 +294,7 @@
       });
   }
 
-  var BizuPainel = { tela: tela, montar: montar, continuar: continuar, metaDoDia: metaDoDia, proximaProva: proximaProva, materiaFraca: materiaFraca };
+  var BizuPainel = { tela: tela, montar: montar, continuar: continuar, metaDoDia: metaDoDia, proximaProva: proximaProva, materiaFraca: materiaFraca, cursoPrincipalPainel: cursoPrincipalPainel };
   if (typeof window !== 'undefined') window.BizuPainel = BizuPainel;
   if (typeof module !== 'undefined' && module.exports) module.exports = BizuPainel;
 })();

@@ -1,6 +1,8 @@
 /* MÉTODO BIZU MILITAR (front): meta do dia + sequência, mapa de progresso
    por matéria/tópico, revisão espaçada das erradas (1 → 3 → 7 dias) e
-   simulado cronometrado com nota. O servidor (RPCs metodo_*, revisao_fila,
+   simulado cronometrado com nota. Tudo rotulado por curso/origem
+   (migration-painel-por-curso.sql): revisão em grupos curso/caderno/
+   simulado/treino livre, meta geral, ponto fraco do curso primeiro. O servidor (RPCs metodo_*, revisao_fila,
    simulado_*) é quem manda: plano, cota, gabarito e nota vêm dele — aqui
    nada de premium é inventado nem liberado na tela.
 
@@ -138,6 +140,64 @@
       };
     });
   }
+  /* ----- contexto de curso / grupos de revisão (puros) ----- */
+
+  // Curso principal: o primeiro seguido. Fonte preferida é o contexto do
+  // servidor (metodo_resumo.contexto); sem ele (migration nova ainda não
+  // rodada), monta de S.eu.cursos + S.concursos, que o inicio já traz.
+  function cursosDoAluno(resumo, ctx) {
+    var doServidor = resumo && resumo.contexto && resumo.contexto.cursos;
+    if (Array.isArray(doServidor)) return doServidor;
+    var eu = ctx && ctx.S && ctx.S.eu;
+    var concursos = (ctx && ctx.S && ctx.S.concursos) || [];
+    return ((eu && eu.cursos) || []).map(function (id) {
+      var c = null;
+      for (var i = 0; i < concursos.length; i++) {
+        if (String(concursos[i].id) === String(id)) { c = concursos[i]; break; }
+      }
+      return c ? {
+        id: c.id, nome: c.nome || c.id, cargo: c.cargo || '',
+        materias: c.materias || [], bloqueado: !!c.bloqueado,
+      } : { id: id, nome: id, cargo: '', materias: [], bloqueado: false };
+    });
+  }
+  function cursoPrincipal(resumo, ctx) {
+    var cursos = cursosDoAluno(resumo, ctx);
+    return cursos.length ? cursos[0] : null;
+  }
+  function nomeCurso(curso) {
+    if (!curso) return '';
+    return curso.nome + (curso.cargo ? ' — ' + curso.cargo : '');
+  }
+  var PRIO_GRUPO = { curso: 1, caderno: 2, simulado: 3, livre: 4 };
+  // Grupos da revisão já vêm do servidor particionados (cada questão num
+  // grupo só). Sem grupos no resumo (servidor antigo), devolve [] e a tela
+  // cai no card único rotulado como geral — nunca finge um grupo.
+  function gruposRevisao(resumo) {
+    var grupos = resumo && resumo.revisao && resumo.revisao.grupos;
+    if (!Array.isArray(grupos)) return [];
+    return grupos.filter(function (g) { return g && g.chave && g.rotulo; })
+      .slice().sort(function (a, b) {
+        return (PRIO_GRUPO[a.tipo] || 9) - (PRIO_GRUPO[b.tipo] || 9)
+          || (b.vencidas || 0) - (a.vencidas || 0);
+      });
+  }
+  function grupoPorChave(resumo, chave) {
+    var grupos = gruposRevisao(resumo);
+    for (var i = 0; i < grupos.length; i++) {
+      if (grupos[i].chave === chave) return grupos[i];
+    }
+    return null;
+  }
+  // Pedido da sessão de revisão: sempre de um grupo nomeado.
+  function pedidoRevisao(grupo, sessaoMax) {
+    return {
+      limite: sessaoMax || (grupo && grupo.vencidas) || 20,
+      grupo: grupo ? grupo.chave : null,
+      titulo: grupo ? grupo.rotulo : 'Revisão geral das erradas',
+    };
+  }
+
   function letraAlt(q, i) { return q && q.tipo === 'CE' ? 'CE'[i] || '' : LETRAS[i] || ''; }
   function alternativasDe(q) {
     var alts = (q && q.alternativas) || [];
@@ -165,7 +225,8 @@
     ocupado: false, entregando: false, avisoSalvarMostrado: false,
     pedido: { fonte: 'geral', concursoId: '', materias: [], quantidade: 20, tempoSeg: 2400 },
   };
-  var REV = { erro: '', erroCodigo: '', sessaoMax: 0, vencidas: 0 };
+  var REV = { erro: '', erroCodigo: '', sessaoMax: 0, vencidas: 0, resumo: null };
+  var pedidoSimuladoInicializado = false;
 
   function guardarCtx(ctx) {
     if (ctx) CTX = ctx;
@@ -201,21 +262,29 @@
 
   /* ---------- 1) cards do painel do aluno ---------- */
 
-  function cardMeta(resumo, ctx) {
+  function cardHoje(resumo, ctx) {
     var esc = escDe(ctx), n1 = n1De(ctx), total = ehTotal(resumo, ctx);
     var meta = resumo.meta || {};
     var feitas = meta.feitas || 0, alvo = meta.meta || 20, bateu = !!meta.bateu || feitas >= alvo;
     var opcoes = opcoesMeta(total).slice();
     if (opcoes.indexOf(alvo) < 0) { opcoes.push(alvo); opcoes.sort(function (a, b) { return a - b; }); }
-    var h = '<article class="met-card"><p class="met-etiqueta">Meta de hoje</p>'
+    var principal = cursoPrincipal(resumo, ctx);
+    var h = '<article class="met-card"><p class="met-etiqueta">Hoje · meta geral</p>'
+      + '<p class="peq cinza">Conta tudo que você resolver hoje'
+      + (principal ? ' — do seu curso (' + esc(nomeCurso(principal)) + '), de caderno ou treino livre.'
+        : ', de qualquer matéria, caderno ou treino livre.') + '</p>'
       + '<p class="met-numero">' + feitas + '<span class="cinza"> / ' + alvo + ' questões</span></p>'
       + barraHTML(pc(feitas, alvo), feitas + ' de ' + alvo + ' questões hoje')
       + '<p class="peq cinza">' + (bateu
         ? 'Meta batida! Quem quer mais, resolve mais. 💀'
         : 'Faltam ' + n1(alvo - feitas, 'questão', 'questões') + ' pra bater a meta de hoje.') + '</p>'
       + '<p class="met-sequencia">' + (meta.sequencia
-        ? '🔥 ' + n1(meta.sequencia, 'dia seguido', 'dias seguidos') + ' estudando'
-        : 'Resolva 1 questão hoje pra começar sua sequência 🔥') + '</p>';
+        ? '🔥 ' + n1(meta.sequencia, 'dia seguido', 'dias seguidos') + ' estudando (geral)'
+        : 'Resolva 1 questão hoje pra começar sua sequência 🔥') + '</p>'
+      + (principal && typeof meta.feitasNoCursoPrincipal === 'number'
+        ? '<p class="peq cinza">Dessas, <b>' + meta.feitasNoCursoPrincipal
+          + '</b> foram das matérias do seu curso: ' + esc(nomeCurso(principal)) + '.</p>'
+        : '');
     if (meta.cota) {
       h += '<p class="peq cinza">Plano grátis: ' + (meta.cota.usadas || 0) + ' de ' + (meta.cota.limite || 30)
         + ' questões da cota de hoje usadas. <a class="met-link" href="#planos">Sem limite no Total</a></p>';
@@ -235,7 +304,17 @@
   function cardFraco(resumo, ctx) {
     var esc = escDe(ctx), n1 = n1De(ctx), total = ehTotal(resumo, ctx);
     var fraco = (resumo.progresso && resumo.progresso.fraco) || null;
-    var h = '<article class="met-card"><p class="met-etiqueta">Seu ponto fraco</p>';
+    var principalFraco = cursoPrincipal(resumo, ctx);
+    var noCurso = !!(fraco && fraco.contexto === 'curso');
+    var h = '<article class="met-card"><p class="met-etiqueta">'
+      + (noCurso ? 'Ponto fraco no seu curso' : 'Seu ponto fraco (geral)') + '</p>'
+      + '<p class="peq cinza">' + (noCurso
+        ? 'Dentro das matérias do seu curso: <b>' + esc(fraco.cursoNome || nomeCurso(principalFraco)) + '</b>.'
+        : principalFraco
+          ? 'Ainda sem respostas suficientes nas matérias de <b>' + esc(nomeCurso(principalFraco))
+            + '</b> — por enquanto, este é o ponto fraco geral.'
+          : 'Sem curso escolhido, o ponto fraco é geral. Escolha um curso pra ele ser do seu edital.')
+      + '</p>';
     if (fraco && (fraco.assunto || fraco.materia)) {
       var pct = percentualDe(fraco);
       var ehTopico = fraco.tipo === 'topico' && fraco.assunto;
@@ -263,30 +342,84 @@
     return h + '</article>';
   }
 
-  function cardRevisaoSimulado(resumo, ctx) {
+  // Linha de um grupo da revisão: rótulo diz de onde é, botão revisa só ele.
+  function linhaGrupoRevisao(grupo, ctx, sessaoMax) {
     var esc = escDe(ctx), n1 = n1De(ctx);
-    var rev = resumo.revisao || {}, sim = resumo.simulado || {};
-    var h = '<article class="met-card"><p class="met-etiqueta">Revisão + simulado</p>';
+    var h = '<div class="met-grupo-rev"><div class="met-grupo-topo">'
+      + '<b>' + esc(grupo.rotulo) + '</b>'
+      + (grupo.vencidas > 0
+        ? '<span class="met-grupo-qtd">' + n1(grupo.vencidas, 'vencida', 'vencidas') + '</span>'
+        : '<span class="peq cinza">em dia 💀</span>')
+      + '</div>'
+      + (grupo.descricao ? '<p class="peq cinza">' + esc(grupo.descricao) + '</p>' : '');
+    if (grupo.vencidas > 0) {
+      h += '<div class="linha"><button type="button" class="sol" data-metodo="comecarRevisao"'
+        + ' data-grupo="' + esc(grupo.chave) + '" data-rotulo="' + esc(grupo.rotulo) + '">'
+        + 'Revisar ' + (grupo.tipo === 'curso' ? 'meu curso'
+          : grupo.tipo === 'caderno' ? 'este caderno'
+          : grupo.tipo === 'simulado' ? 'este simulado' : 'treino livre')
+        + (sessaoMax && grupo.vencidas > sessaoMax ? ' (até ' + sessaoMax + ' agora)' : '')
+        + '</button></div>';
+    } else if (grupo.proxima) {
+      h += '<p class="peq cinza">Próxima revisão deste grupo em <b>'
+        + dataCurta(grupo.proxima) + '</b>.</p>';
+    }
+    if (grupo.bloqueadasPremium > 0) {
+      h += '<p class="peq cinza">🔒 ' + n1(grupo.bloqueadasPremium, 'questão premium', 'questões premium')
+        + ' deste grupo só revisa no <a class="met-link" href="#planos">Total</a>.</p>';
+    }
+    return h + '</div>';
+  }
 
-    // revisão espaçada
-    h += '<div class="met-sub"><h3 class="met-titulo">Revisão de erradas</h3>';
-    if (rev.vencidas > 0) {
-      h += '<p><b>' + n1(rev.vencidas, 'questão vencida', 'questões vencidas') + '</b> pra revisar hoje'
-        + (rev.sessaoMax && rev.vencidas > rev.sessaoMax ? ' (sessão de até ' + rev.sessaoMax + ' por vez)' : '')
-        + '.</p><div class="linha"><a class="bt sol" href="#revisao">Revisar agora</a></div>';
+  function conviteEscolherCurso(ctx) {
+    return '<div class="met-grupo-rev"><b>Você ainda não escolheu um curso</b>'
+      + '<p class="peq cinza">Escolha seu curso (PRF, Bombeiros, CFO…) e a revisão, '
+      + 'o ponto fraco e o simulado passam a ser do seu edital — sem mistura.</p>'
+      + '<div class="linha"><a class="bt sol" href="#editais">Escolher meu curso</a></div></div>';
+  }
+
+  function cardRevisao(resumo, ctx) {
+    var esc = escDe(ctx), n1 = n1De(ctx);
+    var rev = resumo.revisao || {};
+    var principal = cursoPrincipal(resumo, ctx);
+    var grupos = gruposRevisao(resumo);
+    var h = '<article class="met-card"><p class="met-etiqueta">Revisão das erradas</p>'
+      + '<h3 class="met-titulo">'
+      + (principal ? 'Revisão do seu curso: ' + esc(nomeCurso(principal))
+        : 'Revisão geral das erradas') + '</h3>'
+      + '<p class="peq cinza">Cada grupo é uma sessão separada — você sempre sabe '
+      + 'de qual curso, caderno ou treino está revisando.</p>';
+    if (!principal) h += conviteEscolherCurso(ctx);
+    if (grupos.length) {
+      h += grupos.map(function (g) {
+        return linhaGrupoRevisao(g, ctx, rev.sessaoMax);
+      }).join('');
+    } else if (rev.vencidas > 0) {
+      // servidor antigo, sem grupos: sessão única rotulada como geral
+      h += '<p><b>' + n1(rev.vencidas, 'questão vencida', 'questões vencidas')
+        + '</b> na revisão geral de hoje.</p>'
+        + '<div class="linha"><button type="button" class="sol" data-metodo="comecarRevisao"'
+        + ' data-rotulo="Revisão geral das erradas">Revisar agora</button></div>';
     } else {
       h += '<p class="cinza">Você está em dia 💀'
         + (rev.proxima ? ' Próxima revisão em <b>' + dataCurta(rev.proxima) + '</b>.' : ' Nenhuma errada na fila.')
-        + '</p><div class="linha"><a class="bt" href="#revisao">Abrir revisão</a></div>';
+        + '</p>';
     }
-    if (rev.bloqueadasPremium > 0) {
-      h += '<p class="peq cinza">🔒 ' + n1(rev.bloqueadasPremium, 'questão premium', 'questões premium')
-        + ' na fila só revisa no <a class="met-link" href="#planos">Total</a>.</p>';
-    }
-    h += '</div>';
+    h += '<div class="linha"><a class="met-link" href="#revisao">Abrir a tela de revisão</a></div>';
+    return h + '</article>';
+  }
 
-    // simulado cronometrado
-    h += '<div class="met-sub"><h3 class="met-titulo">Simulado cronometrado</h3>';
+  function cardSimulado(resumo, ctx) {
+    var esc = escDe(ctx), n1 = n1De(ctx);
+    var sim = resumo.simulado || {};
+    var principal = cursoPrincipal(resumo, ctx);
+    var h = '<article class="met-card"><p class="met-etiqueta">Simulado cronometrado</p>'
+      + '<h3 class="met-titulo">'
+      + (principal ? 'Simulado do seu curso: ' + esc(nomeCurso(principal))
+        : 'Simulado geral') + '</h3>'
+      + '<p class="peq cinza">Prova com relógio e nota'
+      + (principal ? ', já montado nas matérias do seu curso (dá pra trocar na tela).'
+        : ' — escolha um curso pra ele sair nas matérias do seu edital.') + '</p>';
     if (sim.aberto) {
       var faltam = minutosRestantes(sim.aberto.terminaEm);
       h += '<p><b>' + esc(sim.aberto.titulo || 'Simulado em andamento') + '</b>'
@@ -305,14 +438,15 @@
         : 'Prova de verdade, com relógio correndo e nota no fim.')
         + '</p><div class="linha"><a class="bt sol" href="#simulado">Fazer simulado</a></div>';
     }
-    return h + '</div></article>';
+    return h + '</article>';
   }
 
   function cardsHTML(resumo, ctx) {
     guardarCtx(ctx);
     if (!resumo) return '';
     return '<div class="met-cards">'
-      + cardMeta(resumo, ctx) + cardFraco(resumo, ctx) + cardRevisaoSimulado(resumo, ctx)
+      + cardHoje(resumo, ctx) + cardRevisao(resumo, ctx)
+      + cardFraco(resumo, ctx) + cardSimulado(resumo, ctx)
       + '</div>';
   }
 
@@ -322,6 +456,7 @@
     var esc = escDe(ctx), pct = percentualDe(item);
     var feitas = item.feitas || (item.certas || 0) + (item.erradas || 0);
     return '<div class="met-linha"><div class="met-linha-topo"><span><b>' + esc(rotulo) + '</b>'
+      + (item.doCurso ? ' <span class="met-selo-curso">do seu curso</span>' : '')
       + (sub ? ' <span class="cinza peq">' + esc(sub) + '</span>' : '') + '</span>'
       + '<span class="met-linha-num"><b>' + pct + '%</b> <span class="cinza peq">'
       + (item.certas || 0) + '/' + feitas + ' certas</span></span></div>'
@@ -342,13 +477,19 @@
     var geral = prog.geral || { feitas: 0, certas: 0, erradas: 0, percentual: 0 };
     var pctGeral = percentualDe(geral);
 
+    var principalMapa = cursoPrincipal(resumo, ctx);
     var h = '<section class="met-secao" aria-label="Mapa de progresso do método">'
-      + '<div class="cabeca"><div class="pilha"><h2>Mapa de progresso</h2>'
-      + '<p class="cinza">Onde você está forte, onde está fraco — e o que treinar agora.</p></div>'
+      + '<div class="cabeca"><div class="pilha"><h2>Mapa de progresso (geral)</h2>'
+      + '<p class="cinza">Seu desempenho em tudo que já respondeu.'
+      + (principalMapa
+        ? ' As matérias do seu curso (<b>' + esc(nomeCurso(principalMapa))
+          + '</b>) vêm marcadas e o ponto fraco dele aparece primeiro.'
+        : ' Escolha um curso pra ver o que é do seu edital.')
+      + '</p></div>'
       + '<a href="#revisao">Revisão de erradas</a></div>';
 
     // geral no topo (card dark)
-    h += '<article class="met-card met-geral"><p class="met-etiqueta">Seu desempenho geral</p>'
+    h += '<article class="met-card met-geral"><p class="met-etiqueta">Progresso geral (todos os cursos e treinos)</p>'
       + '<p class="met-numero">' + pctGeral + '%<span class="cinza"> de acertos</span></p>'
       + barraHTML(pctGeral, pctGeral + '% de acertos no geral')
       + '<p class="peq cinza">' + n1(geral.feitas || 0, 'questão respondida', 'questões respondidas')
@@ -367,7 +508,10 @@
       var fracos = prog.fracos || [];
       if (fracos.length) {
         h += '<div class="caixa met-bloco"><h3>🎯 Treine estes tópicos primeiro</h3>'
-          + '<p class="cinza peq">Seus menores acertos, do pior pro melhor.</p>'
+          + '<p class="cinza peq">'
+          + (principalMapa ? 'Tópicos do seu curso (' + esc(nomeCurso(principalMapa))
+              + ') primeiro; depois os demais, do pior pro melhor.'
+            : 'Seus menores acertos, do pior pro melhor.') + '</p>'
           + fracos.map(function (t) {
             return linhaProgresso(t, ctx, t.assunto || t.materia, t.assunto ? t.materia : '',
               botaoTreinar(ctx, t.materia, t.assunto, 'Treinar tópico'));
@@ -411,15 +555,21 @@
   /* ---------- 3) tela de revisão espaçada (#revisao) ---------- */
 
   function revisaoInnerHTML(resumo, ctx) {
-    var n1 = n1De(ctx);
+    var esc = escDe(ctx), n1 = n1De(ctx);
     var rev = (resumo && resumo.revisao) || {};
+    var principal = cursoPrincipal(resumo, ctx);
+    var grupos = gruposRevisao(resumo);
     REV.sessaoMax = rev.sessaoMax || 0;
     REV.vencidas = rev.vencidas || 0;
+    REV.resumo = resumo;
     var h = '<section class="faixa met-hero"><p class="met-etiqueta">Método Bizu Militar</p>'
-      + '<h1>Revisão de erradas</h1>'
+      + '<h1>' + (principal
+        ? 'Revisão do seu curso: ' + esc(nomeCurso(principal))
+        : 'Revisão geral das erradas') + '</h1>'
       + '<p>Errou uma questão? Ela volta pra você em <b>1 dia</b>. Acertou na revisão, '
       + 'volta em <b>3 dias</b> pra confirmar — e depois em <b>7 dias</b>. '
-      + 'É essa repetição espaçada que fixa o conteúdo até o dia da prova.</p>'
+      + 'Cada grupo abaixo é uma sessão separada: do seu curso, de um caderno, '
+      + 'de um simulado ou do treino livre. Nada misturado sem rótulo.</p>'
       + '<div class="linha met-intervalos" aria-label="Intervalos da revisão">'
       + '<span class="met-passo">Errou</span><span aria-hidden="true">→</span>'
       + '<span class="met-passo">1 dia</span><span aria-hidden="true">→</span>'
@@ -430,26 +580,33 @@
       + ((REV.erroCodigo === 'plano' || REV.erroCodigo === 'limite')
         ? ' <a href="#planos"><b>Conhecer o plano Total</b></a>' : '') + '</p>';
 
-    if (rev.vencidas > 0) {
-      h += '<article class="met-card"><p class="met-etiqueta">Pra hoje</p>'
+    if (!principal) {
+      h += '<article class="met-card">' + conviteEscolherCurso(ctx) + '</article>';
+    }
+    if (grupos.length) {
+      h += grupos.map(function (g) {
+        return '<article class="met-card">' + linhaGrupoRevisao(g, ctx, rev.sessaoMax)
+          + (g.totalFila > g.vencidas
+            ? '<p class="peq cinza">Fila completa deste grupo: '
+              + n1(g.totalFila, 'questão', 'questões') + '.</p>' : '')
+          + '</article>';
+      }).join('');
+    } else if (rev.vencidas > 0) {
+      h += '<article class="met-card"><p class="met-etiqueta">Pra hoje · revisão geral</p>'
         + '<p class="met-numero">' + rev.vencidas + '<span class="cinza"> '
         + (rev.vencidas === 1 ? 'questão vencida' : 'questões vencidas') + '</span></p>'
-        + '<p class="cinza">' + (rev.sessaoMax && rev.vencidas > rev.sessaoMax
-          ? 'A sessão de hoje traz até ' + rev.sessaoMax + ' — o resto continua na fila pra próxima.'
-          : 'Sessão curta e direta: só o que você errou e precisa fixar.')
-        + (rev.totalFila ? ' Fila completa: ' + n1(rev.totalFila, 'questão', 'questões') + '.' : '') + '</p>'
-        + '<div class="linha"><button type="button" class="sol" data-metodo="comecarRevisao">Começar revisão</button></div></article>';
+        + '<div class="linha"><button type="button" class="sol" data-metodo="comecarRevisao"'
+        + ' data-rotulo="Revisão geral das erradas">Começar revisão geral</button></div></article>';
     } else {
       h += '<article class="met-card"><p class="met-etiqueta">Pra hoje</p>'
         + '<p class="met-numero">Em dia 💀</p>'
         + '<p class="cinza">' + (rev.proxima
-          ? 'Nenhuma revisão vencida. A próxima cai em <b>' + dataBR(rev.proxima) + '</b>'
-            + (rev.totalFila ? ' — ' + n1(rev.totalFila, 'questão', 'questões') + ' esperando na fila.' : '.')
+          ? 'Nenhuma revisão vencida. A próxima cai em <b>' + dataBR(rev.proxima) + '</b>.'
           : 'Sua fila está vazia: nenhuma errada esperando revisão. Continue resolvendo questões novas.')
         + '</p><div class="linha"><a class="bt sol" href="#questoes">Resolver questões novas</a>'
         + '<a class="met-link" href="#simulado">Fazer um simulado</a></div></article>';
     }
-    if (rev.bloqueadasPremium > 0) {
+    if (rev.bloqueadasPremium > 0 && !grupos.length) {
       h += '<article class="met-card met-travado"><p class="met-etiqueta">🔒 Plano Total</p>'
         + '<p class="cinza">' + n1(rev.bloqueadasPremium, 'questão premium', 'questões premium')
         + ' da sua fila só entram na revisão no plano Total.</p>'
@@ -497,7 +654,11 @@
   function montarHTML(ctx) {
     var esc = escDe(ctx), n1 = n1De(ctx), total = ehTotalSim(ctx);
     var st = SIM.status || {}, p = SIM.pedido;
-    var h = heroSimulado('Prova de verdade: relógio correndo, sem gabarito no caminho e nota no fim.')
+    var principalMontar = cursoPrincipal(null, ctx);
+    var h = heroSimulado(principalMontar
+      ? 'Já vem montado no seu curso (' + nomeCurso(principalMontar)
+        + '): relógio correndo, sem gabarito no caminho e nota no fim. Dá pra trocar a fonte abaixo.'
+      : 'Prova de verdade: relógio correndo, sem gabarito no caminho e nota no fim.')
       + '<section class="faixa"><div class="pilha">' + erroHTML(SIM.erro, SIM.erroCodigo);
 
     // simulado aberto: continuar ou abandonar
@@ -767,6 +928,14 @@
       return '<div id="met-simulado-raiz">' + simuladoInnerHTML(ctx) + '</div>';
     }
     SIM.erro = ''; SIM.erroCodigo = ''; SIM.confirmAbandonar = false;
+    if (!pedidoSimuladoInicializado) {
+      pedidoSimuladoInicializado = true;
+      var principalSim = cursoPrincipal(null, ctx);
+      if (principalSim && !principalSim.bloqueado) {
+        SIM.pedido.fonte = 'concurso';
+        SIM.pedido.concursoId = String(principalSim.id);
+      }
+    }
     try {
       SIM.status = await ctx.api('simuladoStatus');
       SIM.aberto = (SIM.status && SIM.status.aberto) || null;
@@ -1032,7 +1201,13 @@
         } else if (acao === 'comecarRevisao') {
           b.disabled = true;
           REV.erro = ''; REV.erroCodigo = '';
-          var fila = await CTX.api('revisaoFila', { limite: REV.sessaoMax || REV.vencidas || 20 });
+          var grupoRev = b.dataset.grupo
+            ? (grupoPorChave(REV.resumo, b.dataset.grupo)
+              || { chave: b.dataset.grupo, rotulo: b.dataset.rotulo || 'Revisão das erradas' })
+            : null;
+          var pedidoRev = pedidoRevisao(grupoRev, REV.sessaoMax);
+          var fila = await CTX.api('revisaoFila',
+            { limite: pedidoRev.limite, grupo: pedidoRev.grupo });
           var ids = (fila && fila.ids) || ((fila && fila.itens) || []).map(function (item) {
             return item && (item.id != null ? item.id : item.questaoId);
           }).filter(function (id) { return id != null; });
@@ -1041,7 +1216,8 @@
             avisar('Nenhuma questão vencida pra revisar agora. Você está em dia 💀');
             return;
           }
-          CTX.estudar({ simuladoIds: ids, nomeCaderno: 'Revisão de erradas' });
+          CTX.estudar({ simuladoIds: ids,
+            nomeCaderno: (fila && fila.grupo && fila.grupo.rotulo) || pedidoRev.titulo });
         } else if (acao === 'fonte') {
           SIM.pedido.fonte = b.dataset.v;
           repintarSimulado('[data-metodo="fonte"][data-v="' + b.dataset.v + '"]');
@@ -1183,6 +1359,10 @@
 
   var BizuMetodo = {
     cardsHTML: cardsHTML,
+    cardHojeHTML: function (resumo, ctx) { guardarCtx(ctx); return resumo ? cardHoje(resumo, ctx) : ''; },
+    cardRevisaoHTML: function (resumo, ctx) { guardarCtx(ctx); return resumo ? cardRevisao(resumo, ctx) : ''; },
+    cardFracoHTML: function (resumo, ctx) { guardarCtx(ctx); return resumo ? cardFraco(resumo, ctx) : ''; },
+    cardSimuladoHTML: function (resumo, ctx) { guardarCtx(ctx); return resumo ? cardSimulado(resumo, ctx) : ''; },
     secaoPainelHTML: secaoPainelHTML,
     telaSimulado: telaSimulado,
     telaRevisao: telaRevisao,
@@ -1198,6 +1378,13 @@
     contarRespostas: contarRespostas,
     mesclarRespostas: mesclarRespostas,
     agruparTopicos: agruparTopicos,
+    cursosDoAluno: cursosDoAluno,
+    cursoPrincipal: cursoPrincipal,
+    nomeCurso: nomeCurso,
+    gruposRevisao: gruposRevisao,
+    grupoPorChave: grupoPorChave,
+    pedidoRevisao: pedidoRevisao,
+    linhaGrupoRevisao: linhaGrupoRevisao,
     montarCards: cardsHTML,
     montarSecaoPainel: secaoPainelHTML,
     _ctx: null,
