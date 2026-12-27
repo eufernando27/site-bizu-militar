@@ -339,6 +339,18 @@ async function api(acao, corpo = {}) {
     // Sem chave/erro ela lança com codigo 'ia-sem-chave'/'ia-erro' e o
     // app.js cai no gerador do banco sem gastar uso extra.
     if (acao === 'assistenteGerarIA') return invocar('caveira-ia', { pedido: corpo.pedido || {} });
+    // Método (migration-metodo-topico-meta-simulado.sql): progresso por
+    // tópico/ponto fraco, meta+sequência, revisão espaçada das erradas e
+    // simulado cronometrado. RPCs próprias; cada uma confere login,
+    // aparelho (trava anti-compartilhamento), plano e cota no servidor.
+    if (acao === 'metodoResumo') return rpcNome('metodo_resumo', {});
+    if (acao === 'metodoDefinirMeta') return rpcNome('metodo_definir_meta', { p_meta: corpo.meta });
+    if (acao === 'revisaoFila') return rpcNome('revisao_fila', { p_limite: corpo.limite ?? null });
+    if (acao === 'simuladoStatus') return rpcNome('simulado_status', {});
+    if (acao === 'simuladoIniciar') return rpcNome('simulado_iniciar', { p_pedido: corpo.pedido || {} });
+    if (acao === 'simuladoSalvar') return rpcNome('simulado_salvar', { p_id: corpo.id || '', p_respostas: corpo.respostas || {} });
+    if (acao === 'simuladoEntregar') return rpcNome('simulado_entregar', { p_id: corpo.id || '', p_respostas: corpo.respostas ?? null });
+    if (acao === 'simuladoAbandonar') return rpcNome('simulado_abandonar', { p_id: corpo.id || '' });
     return rpc(acao, corpo);
   } catch (e) {
     if (e instanceof Error) throw e;

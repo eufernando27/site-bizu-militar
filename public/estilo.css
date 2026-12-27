@@ -193,3 +193,88 @@ code{background:var(--fundo);padding:3px 8px;border-radius:6px;overflow-wrap:any
 .adm-ponto{display:inline-block;width:12px;height:12px;border-radius:3px}
 .adm-ponto.adm-b-novo{margin-left:14px}
 @media(max-width:700px){.adm-grafico{height:130px;gap:3px}.adm-dia{font-size:11px}}
+
+/* Método Bizu Militar (metodo.js): cards dark clean sobre o site claro,
+   mapa de progresso, revisão espaçada e simulado cronometrado */
+.met-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:16px;grid-column:1/-1;align-items:start}
+.met-card{background:#141310;color:#f5f1e6;border:1.5px solid #2c2921;border-radius:16px;padding:20px;display:grid;gap:10px;align-content:start}
+.met-card h2,.met-card h3{color:#fff}
+.met-card .cinza{color:#b8b2a2}
+.met-card .bt:not(.sol){background:#211f19;color:#f5f1e6;border-color:#4a463a}
+.met-card .bt:not(.sol):hover{background:#2c2921}
+.met-card :focus-visible,.met-hero :focus-visible{outline-color:var(--amarelo)}
+.met-etiqueta{color:var(--amarelo);font-weight:800;letter-spacing:.12em;text-transform:uppercase;font-size:13px}
+.met-titulo{font-size:20px}
+.met-numero{font-size:34px;font-weight:800;letter-spacing:-.02em;line-height:1.1;font-variant-numeric:tabular-nums}
+.met-numero .cinza{font-size:17px;font-weight:600}
+.met-sequencia{font-weight:700}
+.met-link{color:var(--amarelo);font-weight:700}
+.met-sub{border-top:1.5px solid #2c2921;padding-top:12px;display:grid;gap:8px;align-content:start}
+.met-sub .linha{margin-top:2px}
+.met-pista{background:var(--linha)}
+.met-card .met-pista,.met-prova-topo .met-pista{background:#33302a}
+.met-pista i.am{background:var(--amarelo)}
+.met-ajustar{align-items:end}
+.met-rotulo{font-size:14px;font-weight:600;display:grid;gap:5px}
+.met-select{background:#211f19;color:#f5f1e6;border-color:#4a463a;width:auto;min-width:140px}
+.met-geral{margin-bottom:16px}
+.met-travado{border-color:#4a463a}
+.met-secao{display:grid;gap:16px}
+.met-bloco{display:grid;gap:6px;align-content:start}
+.met-bloco h2{font-size:22px}
+.met-bloco h3{font-size:19px;margin-bottom:4px}
+.met-grupo{margin:16px 0 2px;font-size:16px}
+.met-linha{padding:10px 0;border-bottom:1.5px solid var(--linha);display:grid;gap:6px}
+.met-linha:last-child{border-bottom:0}
+.met-linha-topo{display:flex;justify-content:space-between;gap:8px 16px;flex-wrap:wrap;align-items:baseline}
+.met-linha-num{white-space:nowrap;font-variant-numeric:tabular-nums}
+.met-linha-barra{flex-wrap:nowrap}
+.met-linha-barra .met-pista{flex:1;align-self:center}
+.met-hero{background:#141310;color:#f5f1e6;display:grid;gap:10px;justify-items:start}
+.met-hero h1{color:#fff}
+.met-hero p{color:#d5d1c4;max-width:68ch}
+.met-hero .met-etiqueta{color:var(--amarelo)}
+.met-intervalos{gap:8px;font-weight:700;color:#b8b2a2}
+.met-passo{background:#211f19;border:1.5px solid #4a463a;color:var(--amarelo);border-radius:999px;padding:6px 14px}
+.met-campo{display:grid;gap:8px;margin-top:16px;font-weight:600}
+.met-chips{display:flex;flex-wrap:wrap;gap:8px}
+.met-chip-travado{border-style:dashed;color:var(--cinza);text-decoration:none}
+.met-checks{display:grid;gap:2px;max-height:264px;overflow-y:auto;border:1.5px solid var(--linha);border-radius:12px;padding:8px 14px}
+.met-regras{background:var(--fundo);border-radius:12px;padding:14px 18px;margin-top:18px}
+.met-regras ul{margin:8px 0 0;padding-left:20px;display:grid;gap:4px}
+.met-comecar{font-size:17px;padding:12px 26px}
+.met-hist-nota{font-size:22px;font-variant-numeric:tabular-nums}
+.met-perigo{background:none;color:#ff9d8a;border-color:#6b3a30}
+.met-perigo:hover{background:#2c1a14}
+.met-prova{display:grid;gap:16px}
+.met-prova-topo{position:sticky;top:64px;z-index:3;background:#141310;color:#f5f1e6;border-radius:14px;padding:12px 16px;display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px}
+.met-prova-topo .cinza{color:#b8b2a2}
+.met-cronometro{font-size:34px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.met-cronometro.met-critico{color:#ff7a66}
+.met-prova-titulo{display:block;margin-top:2px}
+.met-prova-barra{flex:1 0 100%}
+.met-grade{display:flex;flex-wrap:wrap;gap:6px}
+.met-num{min-width:44px;min-height:44px;padding:4px 8px;border-radius:10px;font-variant-numeric:tabular-nums}
+.met-num.respondida{background:var(--amarelo);border-color:var(--tinta);font-weight:800}
+.met-num.atual{box-shadow:0 0 0 3px var(--tinta)}
+.met-questao{display:grid;gap:6px}
+.met-questao-titulo{font-size:20px;outline-offset:4px}
+.met-alt[aria-pressed=true]{border-color:var(--tinta);background:var(--amarelo-claro)}
+.met-alt[aria-pressed=true] i{background:var(--tinta);color:#fff;border-color:var(--tinta)}
+.met-confirmar{background:var(--errado-claro);color:#8c1f11;border-radius:12px;padding:14px 16px;display:grid;gap:10px}
+.met-nav{margin-top:8px}
+.met-entregar{margin-left:auto}
+.met-resultado{justify-items:start}
+.met-nota{font-size:clamp(56px,10vw,84px);font-weight:800;line-height:1;letter-spacing:-.03em;color:var(--amarelo);font-variant-numeric:tabular-nums}
+.met-rev{border:1.5px solid var(--linha);border-radius:12px;margin-top:10px}
+.met-rev summary{display:flex;align-items:center;gap:10px;padding:8px 14px;cursor:pointer;min-height:48px}
+.met-rev-titulo{flex:1;overflow-wrap:anywhere}
+.met-rev-corpo{display:grid;gap:10px;padding:4px 16px 16px;justify-items:start}
+.met-rev-corpo .enun{margin:0}
+@media(max-width:600px){
+ .met-card{padding:16px}
+ .met-prova-topo{top:56px;padding:10px 14px}
+ .met-cronometro{font-size:28px}
+ .met-entregar{margin-left:0;flex:1}
+ .met-select{min-width:120px}
+}

@@ -1,0 +1,1208 @@
+/* MÉTODO BIZU MILITAR (front): meta do dia + sequência, mapa de progresso
+   por matéria/tópico, revisão espaçada das erradas (1 → 3 → 7 dias) e
+   simulado cronometrado com nota. O servidor (RPCs metodo_*, revisao_fila,
+   simulado_*) é quem manda: plano, cota, gabarito e nota vêm dele — aqui
+   nada de premium é inventado nem liberado na tela.
+
+   Integração (app.js passa o contexto): { S, api, esc, ic, n1, avisar,
+   estudar, ir } — S.eu {total, admin, nome}, S.concursos, S.materias.
+   Botões próprios usam data-metodo="acao" (data-c é do app.js); só o
+   "treinar tópico" usa data-c="treinar" data-m data-s, que já existe.
+   Sem <form>: o submit global do app interceptaria. Selects/inputs usam
+   data-metodo-change. A delegação é registrada uma vez e lê o ctx da
+   última tela/cards (window.BizuMetodo._ctx).
+
+   Respostas do simulado: cada toque salva no aparelho (localStorage
+   "bizu-simulado-<id>") e no servidor (simuladoSalvar, debounce 800ms).
+   Ao retomar, mescla os dois e o SERVIDOR vence em conflito — o backup
+   local só cobre o que ainda não subiu (ex.: caiu a internet no toque). */
+(function () {
+  'use strict';
+
+  /* ---------- helpers puros (testáveis no node) ---------- */
+
+  var escPadrao = function (v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  };
+  var pc = function (a, b) { return b ? Math.round(a / b * 100) : 0; };
+  var n1Padrao = function (n, s, p) { return Number(n || 0).toLocaleString('pt-BR') + ' ' + (n === 1 ? s : p); };
+  var LETRAS = 'ABCDEFGHIJ';
+  var NIVEL = ['', 'Fácil', 'Média', 'Difícil'];
+  var pad2 = function (n) { return (n < 10 ? '0' : '') + n; };
+
+  // 0 -> "0:00", 65 -> "1:05", 3661 -> "1:01:01" (cronômetro)
+  function formatarTempo(seg) {
+    seg = Math.max(0, Math.floor(Number(seg) || 0));
+    var h = Math.floor(seg / 3600), m = Math.floor(seg % 3600 / 60), s = seg % 60;
+    return h ? h + ':' + pad2(m) + ':' + pad2(s) : m + ':' + pad2(s);
+  }
+  // 2700 -> "45 min", 3600 -> "1h", 5400 -> "1h30" (rótulo de opção)
+  function rotuloTempo(seg) {
+    var min = Math.round((Number(seg) || 0) / 60);
+    if (min < 60) return min + ' min';
+    var h = Math.floor(min / 60), r = min % 60;
+    return r ? h + 'h' + pad2(r) : h + 'h';
+  }
+  // ritmo por questão: 1min30 (prova), 2min (padrão), 2min30 (folga)
+  function temposPara(qtd) {
+    qtd = Number(qtd) || 0;
+    return qtd > 0 ? [qtd * 90, qtd * 120, qtd * 150] : [];
+  }
+  // "2026-12-30T..." ou "2026-12-30" -> "30/12" (sem deslocar fuso)
+  function dataCurta(v) {
+    if (!v) return '';
+    var m = String(v).match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m) return m[3] + '/' + m[2];
+    var d = new Date(v);
+    return isNaN(d) ? '' : pad2(d.getDate()) + '/' + pad2(d.getMonth() + 1);
+  }
+  function dataBR(v) {
+    if (!v) return '';
+    var m = String(v).match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m) return m[3] + '/' + m[2] + '/' + m[1];
+    var d = new Date(v);
+    return isNaN(d) ? '' : d.toLocaleDateString('pt-BR');
+  }
+  // minutos que faltam até um instante ISO (ceil: "faltam 12 min")
+  function minutosRestantes(ateISO, agora) {
+    var fim = Date.parse(ateISO || '');
+    if (isNaN(fim)) return null;
+    return Math.max(0, Math.ceil((fim - (agora || Date.now())) / 60000));
+  }
+  function segundosRestantes(ateISO, agora) {
+    var fim = Date.parse(ateISO || '');
+    if (isNaN(fim)) return null;
+    return Math.max(0, Math.ceil((fim - (agora || Date.now())) / 1000));
+  }
+  // nota 0–10 com vírgula: 7.5 -> "7,5", 8 -> "8,0"
+  function notaBR(nota) {
+    var n = Number(nota);
+    if (nota == null || isNaN(n)) return '—';
+    return n.toFixed(1).replace('.', ',');
+  }
+  // texto de compartilhar montado dos campos (o servidor manda o dele em
+  // textoCompartilhar; este é o reserva e o helper testável)
+  function textoNota(r) {
+    r = r || {};
+    var titulo = r.titulo || 'Simulado Bizu Militar';
+    var percentual = r.percentual != null ? r.percentual : pc(r.certas || 0, r.total || 0);
+    return '💀 Fiz ' + (r.certas || 0) + '/' + (r.total || 0) + ' no simulado "' + titulo
+      + '" do Bizu Militar — nota ' + notaBR(r.nota) + ' (' + percentual + '% de acertos)! '
+      + 'Bora treinar também?';
+  }
+  function opcoesMeta(total) { return total ? [10, 20, 30, 50, 80, 100] : [10, 20, 30]; }
+  function percentualDe(item) {
+    if (!item) return 0;
+    if (item.percentual != null) return Math.round(Number(item.percentual) || 0);
+    return pc(item.certas || 0, item.feitas || (item.certas || 0) + (item.erradas || 0));
+  }
+  // respostasSalvas pode vir como mapa {questaoId: alt}, lista ou contagem
+  function contarRespostas(v) {
+    if (v == null) return 0;
+    if (typeof v === 'number') return v;
+    if (Array.isArray(v)) return v.length;
+    return Object.keys(v).filter(function (k) { return v[k] != null; }).length;
+  }
+  function normalizarRespostas(v) {
+    var saida = {};
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return saida;
+    Object.keys(v).forEach(function (k) {
+      var alt = Number(v[k]);
+      if (v[k] != null && !isNaN(alt)) saida[k] = alt;
+    });
+    return saida;
+  }
+  // mescla backup local + servidor; em conflito, o servidor vence
+  function mesclarRespostas(local, servidor) {
+    var saida = normalizarRespostas(local);
+    var srv = normalizarRespostas(servidor);
+    Object.keys(srv).forEach(function (k) { saida[k] = srv[k]; });
+    return saida;
+  }
+  // tópicos agrupados por matéria (ordem do servidor; dentro, pior % antes)
+  function agruparTopicos(topicos) {
+    var ordem = [], mapa = {};
+    (topicos || []).forEach(function (t) {
+      if (!t || !t.materia) return;
+      if (!mapa[t.materia]) { mapa[t.materia] = []; ordem.push(t.materia); }
+      mapa[t.materia].push(t);
+    });
+    return ordem.map(function (materia) {
+      return {
+        materia: materia,
+        topicos: mapa[materia].slice().sort(function (a, b) {
+          return percentualDe(a) - percentualDe(b) || (b.feitas || 0) - (a.feitas || 0);
+        }),
+      };
+    });
+  }
+  function letraAlt(q, i) { return q && q.tipo === 'CE' ? 'CE'[i] || '' : LETRAS[i] || ''; }
+  function alternativasDe(q) {
+    var alts = (q && q.alternativas) || [];
+    if (q && q.tipo === 'CE' && alts.length < 2) return ['Certo', 'Errado'];
+    return alts;
+  }
+  // "B) texto" a partir do índice; null -> "em branco"
+  function textoAlt(q, idx) {
+    if (idx == null || idx === '') return 'em branco';
+    var i = Number(idx);
+    if (isNaN(i)) return String(idx);
+    var texto = alternativasDe(q)[i];
+    var letra = letraAlt(q, i);
+    return (letra ? letra + ') ' : '') + (texto != null && texto !== '' ? texto : (q && q.tipo === 'CE' ? ['Certo', 'Errado'][i] || '' : ''));
+  }
+
+  /* ---------- contexto / estado ---------- */
+
+  var CTX = null;
+  var SIM = {
+    fase: 'montar', // 'montar' | 'prova' | 'resultado'
+    status: null, aberto: null, resultado: null,
+    pos: 0, respostas: {}, erro: '', erroCodigo: '',
+    confirmAbandonar: false, confirmEntregar: false,
+    ocupado: false, entregando: false, avisoSalvarMostrado: false,
+    pedido: { fonte: 'geral', concursoId: '', materias: [], quantidade: 20, tempoSeg: 2400 },
+  };
+  var REV = { erro: '', erroCodigo: '', sessaoMax: 0, vencidas: 0 };
+
+  function guardarCtx(ctx) {
+    if (ctx) CTX = ctx;
+    if (typeof window !== 'undefined' && window.BizuMetodo) window.BizuMetodo._ctx = CTX;
+    return CTX;
+  }
+  function escDe(ctx) { return (ctx && ctx.esc) || escPadrao; }
+  function n1De(ctx) { return (ctx && ctx.n1) || n1Padrao; }
+  function ehTotal(resumo, ctx) {
+    if (resumo && typeof resumo.total === 'boolean') return resumo.total;
+    var eu = ctx && ctx.S && ctx.S.eu;
+    return !!(eu && (eu.total || eu.admin));
+  }
+  function avisar(msg) { if (CTX && CTX.avisar) CTX.avisar(msg); }
+  function classeBarra(pct) { return pct >= 70 ? 'v' : pct >= 40 ? 'am' : 'x'; }
+  function barraHTML(pct, rotulo) {
+    pct = Math.max(0, Math.min(100, Math.round(pct || 0)));
+    return '<div class="pista met-pista" role="img" aria-label="' + escPadrao(rotulo || (pct + '%')) + '">'
+      + '<i class="' + classeBarra(pct) + '" style="width:' + pct + '%"></i></div>';
+  }
+  function erroHTML(erro, codigo) {
+    if (!erro) return '';
+    var cta = (codigo === 'plano' || codigo === 'limite')
+      ? ' <a href="#planos"><b>Conhecer o plano Total</b></a>' : '';
+    return '<p class="erro" role="alert">' + escPadrao(erro) + cta + '</p>';
+  }
+  function conviteVisitante(titulo, texto) {
+    return '<section class="faixa"><div class="vazio"><h2>' + escPadrao(titulo) + '</h2>'
+      + '<p class="cinza">' + escPadrao(texto) + '</p>'
+      + '<div class="linha"><a class="bt sol" href="#cadastro">Criar conta grátis</a>'
+      + '<a class="bt" href="#entrar">Já tenho conta</a></div></div></section>';
+  }
+
+  /* ---------- 1) cards do painel do aluno ---------- */
+
+  function cardMeta(resumo, ctx) {
+    var esc = escDe(ctx), n1 = n1De(ctx), total = ehTotal(resumo, ctx);
+    var meta = resumo.meta || {};
+    var feitas = meta.feitas || 0, alvo = meta.meta || 20, bateu = !!meta.bateu || feitas >= alvo;
+    var opcoes = opcoesMeta(total).slice();
+    if (opcoes.indexOf(alvo) < 0) { opcoes.push(alvo); opcoes.sort(function (a, b) { return a - b; }); }
+    var h = '<article class="met-card"><p class="met-etiqueta">Meta de hoje</p>'
+      + '<p class="met-numero">' + feitas + '<span class="cinza"> / ' + alvo + ' questões</span></p>'
+      + barraHTML(pc(feitas, alvo), feitas + ' de ' + alvo + ' questões hoje')
+      + '<p class="peq cinza">' + (bateu
+        ? 'Meta batida! Quem quer mais, resolve mais. 💀'
+        : 'Faltam ' + n1(alvo - feitas, 'questão', 'questões') + ' pra bater a meta de hoje.') + '</p>'
+      + '<p class="met-sequencia">' + (meta.sequencia
+        ? '🔥 ' + n1(meta.sequencia, 'dia seguido', 'dias seguidos') + ' estudando'
+        : 'Resolva 1 questão hoje pra começar sua sequência 🔥') + '</p>';
+    if (meta.cota) {
+      h += '<p class="peq cinza">Plano grátis: ' + (meta.cota.usadas || 0) + ' de ' + (meta.cota.limite || 30)
+        + ' questões da cota de hoje usadas. <a class="met-link" href="#planos">Sem limite no Total</a></p>';
+    }
+    h += '<div class="linha met-ajustar"><label class="met-rotulo">Ajustar meta'
+      + '<select class="met-select" data-metodo-change="meta" aria-label="Meta diária de questões">'
+      + opcoes.map(function (n) {
+        return '<option value="' + n + '"' + (n === alvo ? ' selected' : '') + '>' + n + ' por dia</option>';
+      }).join('')
+      + '</select></label>'
+      + '<button type="button" class="sol" data-metodo="salvarMeta">Salvar</button></div>'
+      + (total ? '' : '<p class="peq cinza">No Total a meta vai até 100 por dia.</p>')
+      + '</article>';
+    return h;
+  }
+
+  function cardFraco(resumo, ctx) {
+    var esc = escDe(ctx), n1 = n1De(ctx), total = ehTotal(resumo, ctx);
+    var fraco = (resumo.progresso && resumo.progresso.fraco) || null;
+    var h = '<article class="met-card"><p class="met-etiqueta">Seu ponto fraco</p>';
+    if (fraco && (fraco.assunto || fraco.materia)) {
+      var pct = percentualDe(fraco);
+      var ehTopico = fraco.tipo === 'topico' && fraco.assunto;
+      h += '<h3 class="met-titulo">' + esc(ehTopico ? fraco.assunto : fraco.materia) + '</h3>'
+        + (ehTopico && fraco.materia ? '<p class="peq cinza">' + esc(fraco.materia) + '</p>' : '')
+        + '<p class="met-numero">' + pct + '%<span class="cinza"> de acertos</span></p>'
+        + barraHTML(pct, pct + '% de acertos em ' + (ehTopico ? fraco.assunto : fraco.materia))
+        + '<p class="peq cinza">' + n1(fraco.feitas || 0, 'questão respondida', 'questões respondidas')
+        + ' · ' + (fraco.certas || 0) + ' certas · ' + (fraco.erradas || 0) + ' erradas. '
+        + 'É aqui que cada questão vale mais.</p>'
+        + '<div class="linha"><button type="button" class="sol" data-c="treinar" data-m="' + esc(fraco.materia) + '"'
+        + (ehTopico ? ' data-s="' + esc(fraco.assunto) + '"' : '') + '>'
+        + (ehTopico ? 'Treinar só esse tópico' : 'Treinar essa matéria') + '</button>'
+        + '<a class="met-link" href="#painel">Ver meu mapa</a></div>';
+    } else {
+      h += '<h3 class="met-titulo">Ainda sem mapa</h3>'
+        + '<p class="cinza">Responda algumas questões e o método aponta seu ponto fraco — '
+        + 'o tópico onde treinar rende mais ponto na prova.</p>'
+        + '<div class="linha"><a class="bt sol" href="#questoes">Responder questões</a>'
+        + '<a class="met-link" href="#painel">Ver meu mapa</a></div>';
+    }
+    if (!total) {
+      h += '<p class="peq cinza">🔒 O mapa completo de tópicos é do <a class="met-link" href="#planos">plano Total</a>.</p>';
+    }
+    return h + '</article>';
+  }
+
+  function cardRevisaoSimulado(resumo, ctx) {
+    var esc = escDe(ctx), n1 = n1De(ctx);
+    var rev = resumo.revisao || {}, sim = resumo.simulado || {};
+    var h = '<article class="met-card"><p class="met-etiqueta">Revisão + simulado</p>';
+
+    // revisão espaçada
+    h += '<div class="met-sub"><h3 class="met-titulo">Revisão de erradas</h3>';
+    if (rev.vencidas > 0) {
+      h += '<p><b>' + n1(rev.vencidas, 'questão vencida', 'questões vencidas') + '</b> pra revisar hoje'
+        + (rev.sessaoMax && rev.vencidas > rev.sessaoMax ? ' (sessão de até ' + rev.sessaoMax + ' por vez)' : '')
+        + '.</p><div class="linha"><a class="bt sol" href="#revisao">Revisar agora</a></div>';
+    } else {
+      h += '<p class="cinza">Você está em dia 💀'
+        + (rev.proxima ? ' Próxima revisão em <b>' + dataCurta(rev.proxima) + '</b>.' : ' Nenhuma errada na fila.')
+        + '</p><div class="linha"><a class="bt" href="#revisao">Abrir revisão</a></div>';
+    }
+    if (rev.bloqueadasPremium > 0) {
+      h += '<p class="peq cinza">🔒 ' + n1(rev.bloqueadasPremium, 'questão premium', 'questões premium')
+        + ' na fila só revisa no <a class="met-link" href="#planos">Total</a>.</p>';
+    }
+    h += '</div>';
+
+    // simulado cronometrado
+    h += '<div class="met-sub"><h3 class="met-titulo">Simulado cronometrado</h3>';
+    if (sim.aberto) {
+      var faltam = minutosRestantes(sim.aberto.terminaEm);
+      h += '<p><b>' + esc(sim.aberto.titulo || 'Simulado em andamento') + '</b>'
+        + (faltam != null ? ' · faltam ' + n1(faltam, 'minuto', 'minutos') : '')
+        + ' · ' + n1(contarRespostas(sim.aberto.respostasSalvas), 'resposta salva', 'respostas salvas') + '.</p>'
+        + '<div class="linha"><a class="bt sol" href="#simulado">Continuar simulado</a></div>';
+    } else if (sim.podeIniciar === false) {
+      h += '<p class="cinza">Simulado grátis da semana usado'
+        + (sim.proximoLiberadoEm ? ' — o próximo libera em <b>' + dataCurta(sim.proximoLiberadoEm) + '</b>' : '')
+        + '.</p><div class="linha"><a class="bt" href="#simulado">Ver simulado</a>'
+        + '<a class="met-link" href="#planos">Ilimitado no Total</a></div>';
+    } else {
+      h += '<p class="cinza">' + (sim.ultimo
+        ? 'Último simulado: <b>nota ' + notaBR(sim.ultimo.nota) + '</b> (' + (sim.ultimo.certas || 0)
+          + '/' + (sim.ultimo.total || 0) + '). Bora superar?'
+        : 'Prova de verdade, com relógio correndo e nota no fim.')
+        + '</p><div class="linha"><a class="bt sol" href="#simulado">Fazer simulado</a></div>';
+    }
+    return h + '</div></article>';
+  }
+
+  function cardsHTML(resumo, ctx) {
+    guardarCtx(ctx);
+    if (!resumo) return '';
+    return '<div class="met-cards">'
+      + cardMeta(resumo, ctx) + cardFraco(resumo, ctx) + cardRevisaoSimulado(resumo, ctx)
+      + '</div>';
+  }
+
+  /* ---------- 2) seção do painel (#painel): mapa de progresso ---------- */
+
+  function linhaProgresso(item, ctx, rotulo, sub, treinar) {
+    var esc = escDe(ctx), pct = percentualDe(item);
+    var feitas = item.feitas || (item.certas || 0) + (item.erradas || 0);
+    return '<div class="met-linha"><div class="met-linha-topo"><span><b>' + esc(rotulo) + '</b>'
+      + (sub ? ' <span class="cinza peq">' + esc(sub) + '</span>' : '') + '</span>'
+      + '<span class="met-linha-num"><b>' + pct + '%</b> <span class="cinza peq">'
+      + (item.certas || 0) + '/' + feitas + ' certas</span></span></div>'
+      + '<div class="linha met-linha-barra">' + barraHTML(pct, pct + '% em ' + rotulo)
+      + (treinar || '') + '</div></div>';
+  }
+  function botaoTreinar(ctx, materia, assunto, rotulo) {
+    var esc = escDe(ctx);
+    return '<button type="button" class="mini" data-c="treinar" data-m="' + esc(materia) + '"'
+      + (assunto ? ' data-s="' + esc(assunto) + '"' : '') + '>' + esc(rotulo || 'Treinar') + '</button>';
+  }
+
+  function secaoPainelHTML(resumo, ctx) {
+    guardarCtx(ctx);
+    if (!resumo) return '';
+    var esc = escDe(ctx), n1 = n1De(ctx), total = ehTotal(resumo, ctx);
+    var prog = resumo.progresso || {};
+    var geral = prog.geral || { feitas: 0, certas: 0, erradas: 0, percentual: 0 };
+    var pctGeral = percentualDe(geral);
+
+    var h = '<section class="met-secao" aria-label="Mapa de progresso do método">'
+      + '<div class="cabeca"><div class="pilha"><h2>Mapa de progresso</h2>'
+      + '<p class="cinza">Onde você está forte, onde está fraco — e o que treinar agora.</p></div>'
+      + '<a href="#revisao">Revisão de erradas</a></div>';
+
+    // geral no topo (card dark)
+    h += '<article class="met-card met-geral"><p class="met-etiqueta">Seu desempenho geral</p>'
+      + '<p class="met-numero">' + pctGeral + '%<span class="cinza"> de acertos</span></p>'
+      + barraHTML(pctGeral, pctGeral + '% de acertos no geral')
+      + '<p class="peq cinza">' + n1(geral.feitas || 0, 'questão respondida', 'questões respondidas')
+      + ' · ' + (geral.certas || 0) + ' certas · ' + (geral.erradas || 0) + ' erradas</p></article>';
+
+    if (!geral.feitas) {
+      h += '<div class="vazio"><h3>Seu mapa nasce na primeira resposta</h3>'
+        + '<p class="cinza">Responda algumas questões e aqui aparece seu desempenho por matéria'
+        + (total ? ' e por tópico' : '') + ', com o ponto fraco em destaque.</p>'
+        + '<a class="bt sol" href="#questoes">Responder questões</a></div></section>';
+      return h;
+    }
+
+    if (total && Array.isArray(prog.topicos)) {
+      // Total: fracos no topo + tópicos agrupados por matéria
+      var fracos = prog.fracos || [];
+      if (fracos.length) {
+        h += '<div class="caixa met-bloco"><h3>🎯 Treine estes tópicos primeiro</h3>'
+          + '<p class="cinza peq">Seus menores acertos, do pior pro melhor.</p>'
+          + fracos.map(function (t) {
+            return linhaProgresso(t, ctx, t.assunto || t.materia, t.assunto ? t.materia : '',
+              botaoTreinar(ctx, t.materia, t.assunto, 'Treinar tópico'));
+          }).join('') + '</div>';
+      }
+      var grupos = agruparTopicos(prog.topicos);
+      h += '<div class="caixa met-bloco"><h3>Progresso por tópico</h3>';
+      if (!grupos.length) {
+        h += '<p class="cinza">Os tópicos aparecem conforme você responde questões de cada assunto.</p>';
+      }
+      h += grupos.map(function (g) {
+        return '<h4 class="met-grupo">' + esc(g.materia) + '</h4>'
+          + g.topicos.map(function (t) {
+            return linhaProgresso(t, ctx, t.assunto || 'Sem assunto',
+              t.questoesBanco ? 'banco: ' + n1(t.questoesBanco, 'questão', 'questões') : '',
+              botaoTreinar(ctx, t.materia, t.assunto));
+          }).join('');
+      }).join('') + '</div>';
+    } else {
+      // Free: matérias resumidas + mapa de tópicos trancado (topicos vem
+      // null do servidor; não inventamos dado que ele não mandou)
+      var materias = prog.materias || [];
+      h += '<div class="caixa met-bloco"><h3>Progresso por matéria</h3>'
+        + (materias.length ? materias.map(function (m) {
+          return linhaProgresso(m, ctx, m.materia,
+            m.questoesBanco ? 'banco: ' + n1(m.questoesBanco, 'questão', 'questões') : '',
+            botaoTreinar(ctx, m.materia, ''));
+        }).join('') : '<p class="cinza">Suas matérias aparecem aqui depois da primeira resposta.</p>')
+        + '</div>';
+      if (!total) {
+        h += '<article class="met-card met-travado"><p class="met-etiqueta">🔒 Plano Total</p>'
+          + '<h3 class="met-titulo">Mapa de tópicos completo é do Total</h3>'
+          + '<p class="cinza">No Total você vê seu acerto em cada assunto de cada matéria, '
+          + 'com os tópicos mais fracos no topo e treino direto neles. É o atalho pra subir a nota.</p>'
+          + '<div class="linha"><a class="bt sol" href="#planos">Conhecer o plano Total</a></div></article>';
+      }
+    }
+    return h + '</section>';
+  }
+
+  /* ---------- 3) tela de revisão espaçada (#revisao) ---------- */
+
+  function revisaoInnerHTML(resumo, ctx) {
+    var n1 = n1De(ctx);
+    var rev = (resumo && resumo.revisao) || {};
+    REV.sessaoMax = rev.sessaoMax || 0;
+    REV.vencidas = rev.vencidas || 0;
+    var h = '<section class="faixa met-hero"><p class="met-etiqueta">Método Bizu Militar</p>'
+      + '<h1>Revisão de erradas</h1>'
+      + '<p>Errou uma questão? Ela volta pra você em <b>1 dia</b>. Acertou na revisão, '
+      + 'volta em <b>3 dias</b> pra confirmar — e depois em <b>7 dias</b>. '
+      + 'É essa repetição espaçada que fixa o conteúdo até o dia da prova.</p>'
+      + '<div class="linha met-intervalos" aria-label="Intervalos da revisão">'
+      + '<span class="met-passo">Errou</span><span aria-hidden="true">→</span>'
+      + '<span class="met-passo">1 dia</span><span aria-hidden="true">→</span>'
+      + '<span class="met-passo">3 dias</span><span aria-hidden="true">→</span>'
+      + '<span class="met-passo">7 dias</span></div></section>'
+      + '<section class="faixa"><div class="pilha">'
+      + '<p class="erro" role="alert" data-metodo-erro>' + escPadrao(REV.erro)
+      + ((REV.erroCodigo === 'plano' || REV.erroCodigo === 'limite')
+        ? ' <a href="#planos"><b>Conhecer o plano Total</b></a>' : '') + '</p>';
+
+    if (rev.vencidas > 0) {
+      h += '<article class="met-card"><p class="met-etiqueta">Pra hoje</p>'
+        + '<p class="met-numero">' + rev.vencidas + '<span class="cinza"> '
+        + (rev.vencidas === 1 ? 'questão vencida' : 'questões vencidas') + '</span></p>'
+        + '<p class="cinza">' + (rev.sessaoMax && rev.vencidas > rev.sessaoMax
+          ? 'A sessão de hoje traz até ' + rev.sessaoMax + ' — o resto continua na fila pra próxima.'
+          : 'Sessão curta e direta: só o que você errou e precisa fixar.')
+        + (rev.totalFila ? ' Fila completa: ' + n1(rev.totalFila, 'questão', 'questões') + '.' : '') + '</p>'
+        + '<div class="linha"><button type="button" class="sol" data-metodo="comecarRevisao">Começar revisão</button></div></article>';
+    } else {
+      h += '<article class="met-card"><p class="met-etiqueta">Pra hoje</p>'
+        + '<p class="met-numero">Em dia 💀</p>'
+        + '<p class="cinza">' + (rev.proxima
+          ? 'Nenhuma revisão vencida. A próxima cai em <b>' + dataBR(rev.proxima) + '</b>'
+            + (rev.totalFila ? ' — ' + n1(rev.totalFila, 'questão', 'questões') + ' esperando na fila.' : '.')
+          : 'Sua fila está vazia: nenhuma errada esperando revisão. Continue resolvendo questões novas.')
+        + '</p><div class="linha"><a class="bt sol" href="#questoes">Resolver questões novas</a>'
+        + '<a class="met-link" href="#simulado">Fazer um simulado</a></div></article>';
+    }
+    if (rev.bloqueadasPremium > 0) {
+      h += '<article class="met-card met-travado"><p class="met-etiqueta">🔒 Plano Total</p>'
+        + '<p class="cinza">' + n1(rev.bloqueadasPremium, 'questão premium', 'questões premium')
+        + ' da sua fila só entram na revisão no plano Total.</p>'
+        + '<div class="linha"><a class="bt sol" href="#planos">Conhecer o plano Total</a></div></article>';
+    }
+    return h + '</div></section>';
+  }
+
+  async function telaRevisao(ctx) {
+    guardarCtx(ctx);
+    if (!ctx || !ctx.S || !ctx.S.eu) {
+      return conviteVisitante('Entre para revisar suas erradas',
+        'Com a conta grátis, cada questão que você erra entra na fila de revisão espaçada (1 → 3 → 7 dias) e volta na hora certa pra fixar.');
+    }
+    REV.erro = ''; REV.erroCodigo = '';
+    try {
+      var resumo = await ctx.api('metodoResumo');
+      return '<div id="met-revisao-raiz">' + revisaoInnerHTML(resumo, ctx) + '</div>';
+    } catch (e) {
+      REV.erro = (e && e.message) || 'Não foi possível carregar sua revisão agora.';
+      REV.erroCodigo = (e && e.codigo) || '';
+      return '<div id="met-revisao-raiz"><section class="faixa"><div class="pilha">'
+        + erroHTML(REV.erro, REV.erroCodigo)
+        + '<div class="linha"><button type="button" class="sol" data-metodo="tentarRevisao">Tentar de novo</button>'
+        + '<a class="bt" href="#questoes">Resolver questões</a></div></div></section></div>';
+    }
+  }
+
+  /* ---------- 4) simulado cronometrado (#simulado) ---------- */
+
+  function pedidoPadrao() {
+    return { fonte: 'geral', concursoId: '', materias: [], quantidade: 20, tempoSeg: 2400 };
+  }
+  function ehTotalSim(ctx) {
+    if (SIM.status && typeof SIM.status.total === 'boolean') return SIM.status.total;
+    var eu = ctx && ctx.S && ctx.S.eu;
+    return !!(eu && (eu.total || eu.admin));
+  }
+
+  function heroSimulado(sub) {
+    return '<section class="faixa met-hero"><p class="met-etiqueta">Método Bizu Militar</p>'
+      + '<h1>Simulado cronometrado</h1><p>' + escPadrao(sub) + '</p></section>';
+  }
+
+  function montarHTML(ctx) {
+    var esc = escDe(ctx), n1 = n1De(ctx), total = ehTotalSim(ctx);
+    var st = SIM.status || {}, p = SIM.pedido;
+    var h = heroSimulado('Prova de verdade: relógio correndo, sem gabarito no caminho e nota no fim.')
+      + '<section class="faixa"><div class="pilha">' + erroHTML(SIM.erro, SIM.erroCodigo);
+
+    // simulado aberto: continuar ou abandonar
+    if (SIM.aberto) {
+      var ab = SIM.aberto, faltam = minutosRestantes(ab.terminaEm);
+      h += '<article class="met-card"><p class="met-etiqueta">Simulado em andamento</p>'
+        + '<h2 class="met-titulo">' + esc(ab.titulo || 'Simulado') + '</h2>'
+        + '<p class="cinza">' + n1(ab.quantidade || 0, 'questão', 'questões')
+        + ' · ' + n1(contarRespostas(ab.respostasSalvas), 'resposta salva', 'respostas salvas')
+        + (faltam != null ? ' · faltam <b>' + n1(faltam, 'minuto', 'minutos') + '</b>' : '') + '.</p>'
+        + (SIM.confirmAbandonar
+          ? '<p class="erro" role="alert">Abandonar apaga esse simulado'
+            + (total ? '.' : ' e <b>não devolve</b> o simulado grátis da semana.')
+            + ' Toque de novo pra confirmar.</p>'
+          : (total ? '' : '<p class="peq cinza">No grátis é 1 simulado por semana — abandonar não devolve o da semana.</p>'))
+        + '<div class="linha"><button type="button" class="sol" data-metodo="continuarSimulado"'
+        + (SIM.ocupado ? ' disabled' : '') + '>Continuar simulado</button>'
+        + '<button type="button" class="met-perigo" data-metodo="abandonarSimulado"'
+        + (SIM.ocupado ? ' disabled' : '') + '>'
+        + (SIM.confirmAbandonar ? 'Confirmar abandono' : 'Abandonar') + '</button></div></article>';
+      return h + historicoHTML(ctx) + '</div></section>';
+    }
+
+    if (st.podeIniciar === false) {
+      h += '<article class="met-card met-travado"><p class="met-etiqueta">🔒 Simulado da semana usado</p>'
+        + '<p class="cinza">No plano grátis é <b>1 simulado por semana</b>'
+        + (st.proximoLiberadoEm ? ' — o próximo libera em <b>' + dataBR(st.proximoLiberadoEm) + '</b>' : '')
+        + '. No Total, simulado é ilimitado e inclui questões premium.</p>'
+        + '<div class="linha"><a class="bt sol" href="#planos">Simulado ilimitado no Total</a></div></article>';
+    }
+
+    // formulário de montagem (sem <form>: submit global intercepta)
+    var concursos = (ctx.S && ctx.S.concursos) || [];
+    var materias = Object.keys((ctx.S && ctx.S.materias) || {}).sort();
+    var chip = function (acao, valor, rotulo, ativo) {
+      return '<button type="button" class="chip" data-metodo="' + acao + '" data-v="' + esc(valor)
+        + '" aria-pressed="' + !!ativo + '">' + esc(rotulo) + '</button>';
+    };
+    h += '<div class="caixa met-bloco"><h2>Montar seu simulado</h2>'
+      + '<div class="met-campo"><span class="met-rotulo" id="met-fonte-rotulo">De onde vêm as questões?</span>'
+      + '<div class="met-chips" role="group" aria-labelledby="met-fonte-rotulo">'
+      + chip('fonte', 'geral', 'Geral (tudo misturado)', p.fonte === 'geral')
+      + chip('fonte', 'concurso', 'De um concurso', p.fonte === 'concurso')
+      + chip('fonte', 'materias', 'Das matérias que eu escolher', p.fonte === 'materias')
+      + '</div></div>';
+
+    if (p.fonte === 'concurso') {
+      h += '<label class="met-campo">Concurso'
+        + '<select data-metodo-change="concurso" aria-label="Concurso do simulado">'
+        + '<option value="">Selecione o concurso…</option>'
+        + concursos.map(function (c) {
+          var travado = c.bloqueado && !total;
+          return '<option value="' + esc(c.id) + '"' + (String(c.id) === String(p.concursoId) ? ' selected' : '')
+            + (travado ? ' disabled' : '') + '>' + esc(c.nome)
+            + (c.cargo ? ' — ' + esc(c.cargo) : '') + (travado ? ' 🔒 Total' : '') + '</option>';
+        }).join('') + '</select></label>'
+        + (total ? '' : '<p class="peq cinza">Concursos com 🔒 são do plano Total.</p>');
+    }
+    if (p.fonte === 'materias') {
+      h += '<div class="met-campo"><span class="met-rotulo" id="met-materias-rotulo">Matérias do simulado</span>'
+        + '<div class="met-checks" role="group" aria-labelledby="met-materias-rotulo">'
+        + (materias.length ? materias.map(function (m) {
+          var qtd = ctx.S.materias[m] && ctx.S.materias[m].questoes;
+          return '<label class="lado"><input type="checkbox" data-metodo-change="materia" value="' + esc(m) + '"'
+            + (p.materias.indexOf(m) >= 0 ? ' checked' : '') + '><span>' + esc(m)
+            + (qtd ? ' <span class="cinza peq">(' + n1(qtd, 'questão', 'questões') + ')</span>' : '')
+            + '</span></label>';
+        }).join('') : '<p class="cinza">Nenhuma matéria disponível agora.</p>')
+        + '</div><p class="peq cinza">' + (p.materias.length
+          ? n1(p.materias.length, 'matéria escolhida', 'matérias escolhidas') + '.'
+          : 'Marque pelo menos uma matéria.') + '</p></div>';
+    }
+
+    h += '<div class="met-campo"><span class="met-rotulo" id="met-qtd-rotulo">Quantas questões?</span>'
+      + '<div class="met-chips" role="group" aria-labelledby="met-qtd-rotulo">'
+      + [10, 20, 30].map(function (n) { return chip('quantidade', n, String(n), p.quantidade === n); }).join('')
+      + [50, 80].map(function (n) {
+        return total
+          ? chip('quantidade', n, String(n), p.quantidade === n)
+          : '<a class="chip met-chip-travado" href="#planos" aria-label="' + n + ' questões, só no plano Total">🔒 ' + n + '</a>';
+      }).join('') + '</div>'
+      + (total ? '' : '<p class="peq cinza">Simulados de 50 e 80 questões são do <a href="#planos">plano Total</a>.</p>')
+      + '</div>';
+
+    h += '<label class="met-campo">Tempo de prova'
+      + '<select data-metodo-change="tempo" aria-label="Tempo de prova">'
+      + temposPara(p.quantidade).map(function (seg) {
+        var ritmo = seg / p.quantidade;
+        var porQuestao = ritmo === 90 ? '1min30' : ritmo === 150 ? '2min30' : rotuloTempo(ritmo).replace(' min', 'min');
+        return '<option value="' + seg + '"' + (seg === p.tempoSeg ? ' selected' : '') + '>'
+          + rotuloTempo(seg) + ' (' + porQuestao + ' por questão)</option>';
+      }).join('') + '</select></label>';
+
+    h += '<div class="met-regras"><h3>Regras do seu plano</h3><ul>'
+      + (total
+        ? '<li>Simulados <b>ilimitados</b>, quando quiser.</li>'
+          + '<li>Inclui questões <b>premium</b> e de bancas anteriores.</li>'
+          + '<li>Até 80 questões por simulado.</li>'
+        : '<li><b>1 simulado por semana</b> no plano grátis.</li>'
+          + '<li>As questões contam na sua <b>cota diária de 30</b>.</li>'
+          + '<li>Sem questões premium (são do Total).</li>')
+      + '<li>O relógio não para: zerou, entrega sozinho.</li></ul></div>';
+
+    var podeComecar = st.podeIniciar !== false && !SIM.ocupado
+      && (p.fonte !== 'concurso' || p.concursoId)
+      && (p.fonte !== 'materias' || p.materias.length);
+    h += '<div class="linha"><button type="button" class="sol met-comecar" data-metodo="comecarSimulado"'
+      + (podeComecar ? '' : ' disabled') + '>' + (SIM.ocupado ? 'Montando…' : 'Começar simulado') + '</button>'
+      + (p.fonte === 'concurso' && !p.concursoId ? '<span class="peq cinza">Selecione o concurso pra começar.</span>' : '')
+      + (p.fonte === 'materias' && !p.materias.length ? '<span class="peq cinza">Marque uma matéria pra começar.</span>' : '')
+      + '</div></div>';
+
+    return h + historicoHTML(ctx) + '</div></section>';
+  }
+
+  function historicoHTML(ctx) {
+    var esc = escDe(ctx);
+    var hist = (SIM.status && SIM.status.historico) || [];
+    if (!hist.length) return '';
+    return '<div class="caixa met-bloco"><h2>Seus últimos simulados</h2>'
+      + hist.map(function (item) {
+        return '<div class="item"><span><b>' + esc(item.titulo || 'Simulado') + '</b><br>'
+          + '<span class="cinza peq">' + (item.entregueEm ? dataBR(item.entregueEm) + ' · ' : '')
+          + (item.certas || 0) + '/' + (item.total || 0) + ' certas'
+          + (item.percentual != null ? ' · ' + item.percentual + '%' : '')
+          + (item.situacao && item.situacao !== 'entregue' ? ' · ' + esc(item.situacao) : '')
+          + '</span></span><b class="met-hist-nota">' + notaBR(item.nota) + '</b></div>';
+      }).join('') + '</div>';
+  }
+
+  function provaHTML(ctx) {
+    var esc = escDe(ctx), ab = SIM.aberto || {}, questoes = ab.questoes || [];
+    var totalQ = questoes.length || ab.quantidade || 0;
+    var q = questoes[SIM.pos] || {};
+    var respondidas = Object.keys(SIM.respostas).length;
+    var restante = segundosRestantes(ab.terminaEm);
+    if (restante == null) restante = ab.tempoSeg || 0;
+    var escolha = SIM.respostas[q.id];
+
+    var h = '<section class="faixa"><div class="pilha">' + erroHTML(SIM.erro, SIM.erroCodigo)
+      + '<article class="met-prova">'
+      + '<div class="met-prova-topo"><div><span class="met-cronometro' + (restante < 300 ? ' met-critico' : '')
+      + '" id="met-cronometro" role="timer" aria-live="off" aria-label="Tempo restante">'
+      + formatarTempo(restante) + '</span>'
+      + '<span class="peq cinza met-prova-titulo">' + esc(ab.titulo || 'Simulado') + '</span></div>'
+      + '<span class="peq" data-metodo-respondidas>' + respondidas + ' de ' + totalQ + ' respondidas</span>'
+      + '<div class="pista met-pista met-prova-barra" role="img" aria-label="'
+      + respondidas + ' de ' + totalQ + ' questões respondidas">'
+      + '<i class="am" data-metodo-barra style="width:' + pc(respondidas, totalQ) + '%"></i></div></div>';
+
+    h += '<nav class="met-grade" aria-label="Questões do simulado">'
+      + questoes.map(function (questao, i) {
+        var resp = SIM.respostas[questao.id] != null;
+        return '<button type="button" class="met-num' + (resp ? ' respondida' : '') + (i === SIM.pos ? ' atual' : '')
+          + '" data-metodo="irQuestao" data-i="' + i + '" data-qid="' + esc(questao.id) + '"'
+          + (i === SIM.pos ? ' aria-current="true"' : '')
+          + ' aria-label="Questão ' + (i + 1) + (resp ? ', respondida' : ', em branco') + '">' + (i + 1) + '</button>';
+      }).join('') + '</nav>';
+
+    var meta = [q.banca, q.orgao, q.cargo, q.ano, NIVEL[q.nivel] || ''].filter(Boolean).join(' · ');
+    h += '<div class="met-questao"><div class="meta"><b>' + esc(q.materia || '') + '</b>'
+      + (q.assunto ? '<span>' + esc(q.assunto) + '</span>' : '')
+      + (meta ? '<span>' + esc(meta) + '</span>' : '')
+      + (q.premium ? '<span class="selo">🔒 Total</span>' : '') + '</div>'
+      + '<h2 class="met-questao-titulo" tabindex="-1">Questão ' + (SIM.pos + 1) + ' de ' + totalQ + '</h2>'
+      + (q.apoio ? '<details class="apoio"><summary>Texto de apoio</summary><p>' + esc(q.apoio) + '</p></details>' : '')
+      + '<p class="enun">' + esc(q.enunciado || '') + '</p>'
+      + (q.imagem ? '<img class="figura" src="' + esc(q.imagem) + '" alt="Figura da questão">' : '')
+      + '<ul class="alts" role="group" aria-label="Alternativas da questão ' + (SIM.pos + 1) + '">'
+      + alternativasDe(q).map(function (alt, i) {
+        return '<li><button type="button" class="alt met-alt" data-metodo="alternativa" data-i="' + i
+          + '" aria-pressed="' + (escolha === i) + '"><i>' + letraAlt(q, i) + '</i><span>'
+          + esc(alt) + '</span></button></li>';
+      }).join('') + '</ul>'
+      + '<p class="peq cinza" data-metodo-salvo aria-live="polite">Respostas salvas automaticamente.</p>';
+
+    if (SIM.confirmEntregar) {
+      var brancas = totalQ - respondidas;
+      h += '<div class="met-confirmar" role="alert"><p><b>Entregar o simulado?</b> '
+        + (brancas > 0
+          ? 'Você deixou ' + brancas + (brancas === 1 ? ' questão' : ' questões') + ' em branco — '
+            + (brancas === 1 ? 'ela conta' : 'elas contam') + ' como errada na nota.'
+          : 'Você respondeu todas as questões. 💀')
+        + ' Depois de entregar não dá pra mudar.</p>'
+        + '<div class="linha"><button type="button" class="sol" data-metodo="confirmarEntrega"'
+        + (SIM.entregando ? ' disabled' : '') + '>' + (SIM.entregando ? 'Entregando…' : 'Entregar agora') + '</button>'
+        + '<button type="button" data-metodo="voltarProva"' + (SIM.entregando ? ' disabled' : '') + '>Voltar pra prova</button></div></div>';
+    }
+
+    h += '<div class="linha met-nav">'
+      + '<button type="button" data-metodo="anterior"' + (SIM.pos <= 0 ? ' disabled' : '') + '>← Anterior</button>'
+      + '<button type="button" class="liso" data-metodo="limparResposta"'
+      + (escolha == null ? ' disabled' : '') + '>Limpar resposta</button>'
+      + '<button type="button" data-metodo="proxima"' + (SIM.pos >= totalQ - 1 ? ' disabled' : '') + '>Próxima →</button>'
+      + '<button type="button" class="forte met-entregar" data-metodo="entregar">Entregar simulado</button>'
+      + '</div></div></article></div></section>';
+    return h;
+  }
+
+  function resultadoHTML(ctx) {
+    var esc = escDe(ctx), r = SIM.resultado || {};
+    var percentual = r.percentual != null ? r.percentual : pc(r.certas || 0, r.total || 0);
+    var h = heroSimulado('Resultado do seu simulado — confira a revisão comentada questão por questão.')
+      + '<section class="faixa"><div class="pilha">' + erroHTML(SIM.erro, SIM.erroCodigo)
+      + '<article class="met-card met-resultado"><p class="met-etiqueta">' + esc(r.titulo || 'Simulado') + '</p>'
+      + '<p class="met-nota">' + notaBR(r.nota) + '</p>'
+      + '<p><b>' + (r.certas || 0) + ' de ' + (r.total || 0) + ' certas</b> · ' + percentual + '% de acertos</p>'
+      + '<p class="cinza peq">' + (r.erradas || 0) + ' erradas · ' + (r.brancas || 0) + ' em branco'
+      + (r.tempoUsadoSeg != null ? ' · tempo usado: ' + rotuloTempo(r.tempoUsadoSeg) : '')
+      + (r.entregueEm ? ' · ' + dataBR(r.entregueEm) : '') + '</p>'
+      + (r.cota ? '<p class="peq cinza">Plano grátis: ' + (r.cota.usadas || 0) + ' de '
+        + (r.cota.limite || 30) + ' questões da cota de hoje usadas.</p>' : '')
+      + '<div class="linha"><button type="button" class="sol" data-metodo="copiarResultado">Copiar resultado</button>'
+      + '<button type="button" data-metodo="compartilharResultado">Compartilhar</button>'
+      + '<button type="button" data-metodo="novoSimulado">Novo simulado</button></div></article>';
+
+    if ((r.porMateria || []).length) {
+      h += '<div class="caixa met-bloco"><h2>Por matéria</h2>'
+        + r.porMateria.map(function (m) {
+          return linhaProgresso(
+            { certas: m.certas, feitas: m.total, percentual: m.percentual }, ctx, m.materia,
+            (m.certas || 0) + '/' + (m.total || 0) + ' certas', botaoTreinar(ctx, m.materia, ''));
+        }).join('') + '</div>';
+    }
+
+    var itens = r.revisaoItens || [];
+    if (itens.length) {
+      h += '<div class="caixa met-bloco"><h2>Revisão comentada</h2>'
+        + '<p class="cinza peq">Toque numa questão pra ver sua resposta, o gabarito e o comentário. '
+        + 'As erradas entram na sua <a href="#revisao">revisão espaçada</a>.</p>'
+        + itens.map(function (item, i) {
+          var q = item.questao || {};
+          return '<details class="met-rev"><summary><span class="bola ' + (item.ok ? 'v' : 'x') + '" aria-hidden="true">'
+            + (item.ok ? '✓' : '✗') + '</span><span class="met-rev-titulo"><b>Questão ' + (i + 1) + '</b> · '
+            + esc([q.materia, q.assunto].filter(Boolean).join(' — '))
+            + '<span class="cinza peq"> — ' + (item.ok ? 'você acertou' : 'você errou') + '</span></span></summary>'
+            + '<div class="met-rev-corpo">'
+            + (q.apoio ? '<details class="apoio"><summary>Texto de apoio</summary><p>' + esc(q.apoio) + '</p></details>' : '')
+            + '<p class="enun">' + esc(q.enunciado || '') + '</p>'
+            + (q.imagem ? '<img class="figura" src="' + esc(q.imagem) + '" alt="Figura da questão">' : '')
+            + '<p>Sua resposta: <b class="' + (item.ok ? 'cv' : 'cx') + '">' + esc(textoAlt(q, item.suaAlternativa)) + '</b></p>'
+            + '<p>Gabarito: <b class="cv">' + esc(textoAlt(q, item.gabarito)) + '</b></p>'
+            + (item.comentario ? '<p class="texto"><b>Comentário:</b> ' + esc(item.comentario) + '</p>' : '')
+            + (q.materia ? '<div class="linha">' + botaoTreinar(ctx, q.materia, q.assunto,
+              q.assunto ? 'Treinar esse tópico' : 'Treinar essa matéria') + '</div>' : '')
+            + '</div></details>';
+        }).join('') + '</div>';
+    }
+    return h + '</div></section>';
+  }
+
+  function simuladoInnerHTML(ctx) {
+    if (SIM.fase === 'prova' && SIM.aberto) return provaHTML(ctx);
+    if (SIM.fase === 'resultado' && SIM.resultado) return resultadoHTML(ctx);
+    return montarHTML(ctx);
+  }
+
+  async function telaSimulado(ctx) {
+    guardarCtx(ctx);
+    if (!ctx || !ctx.S || !ctx.S.eu) {
+      return conviteVisitante('Entre para fazer simulado cronometrado',
+        'Com a conta grátis você faz 1 simulado por semana, com nota e revisão comentada. No Total, ilimitado.');
+    }
+    // já está numa prova/resultado nesta sessão: repinta o estado atual
+    if ((SIM.fase === 'prova' && SIM.aberto) || (SIM.fase === 'resultado' && SIM.resultado)) {
+      agendarTimer();
+      return '<div id="met-simulado-raiz">' + simuladoInnerHTML(ctx) + '</div>';
+    }
+    SIM.erro = ''; SIM.erroCodigo = ''; SIM.confirmAbandonar = false;
+    try {
+      SIM.status = await ctx.api('simuladoStatus');
+      SIM.aberto = (SIM.status && SIM.status.aberto) || null;
+      SIM.fase = 'montar';
+    } catch (e) {
+      SIM.status = null; SIM.aberto = null; SIM.fase = 'montar';
+      SIM.erro = (e && e.message) || 'Não foi possível carregar o simulado agora.';
+      SIM.erroCodigo = (e && e.codigo) || '';
+    }
+    return '<div id="met-simulado-raiz">' + simuladoInnerHTML(ctx) + '</div>';
+  }
+
+  /* ---------- ações do simulado (timer, salvar, entregar) ---------- */
+
+  var timer = null, salvarTimer = null;
+
+  function pararTimer() {
+    if (timer) { clearInterval(timer); timer = null; }
+  }
+  function agendarTimer() {
+    if (typeof setTimeout !== 'undefined') setTimeout(iniciarTimer, 0);
+  }
+  function iniciarTimer() {
+    pararTimer();
+    if (typeof document === 'undefined' || SIM.fase !== 'prova' || !SIM.aberto) return;
+    var tick = function () {
+      var el = document.querySelector('#met-cronometro');
+      if (!el || SIM.fase !== 'prova') { pararTimer(); return; } // saiu da tela
+      var restante = segundosRestantes(SIM.aberto.terminaEm);
+      if (restante == null) { pararTimer(); return; }
+      el.textContent = formatarTempo(restante);
+      el.classList.toggle('met-critico', restante < 300);
+      if (restante <= 0 && !SIM.entregando) {
+        pararTimer();
+        avisar('Tempo esgotado! Entregando seu simulado…');
+        entregarSimulado(true);
+      }
+    };
+    tick();
+    if (SIM.fase === 'prova') timer = setInterval(tick, 500);
+  }
+
+  function chaveLocal(id) { return 'bizu-simulado-' + id; }
+  function lerLocal(id) {
+    try {
+      var bruto = localStorage.getItem(chaveLocal(id));
+      var dados = bruto ? JSON.parse(bruto) : null;
+      return normalizarRespostas(dados && dados.respostas);
+    } catch (e) { return {}; }
+  }
+  function gravarLocal() {
+    if (!SIM.aberto) return;
+    try {
+      localStorage.setItem(chaveLocal(SIM.aberto.id),
+        JSON.stringify({ respostas: SIM.respostas, atualizadoEm: new Date().toISOString() }));
+    } catch (e) { /* aparelho sem espaço: o servidor continua sendo a fonte */ }
+  }
+  function apagarLocal(id) {
+    try { localStorage.removeItem(chaveLocal(id)); } catch (e) { /* idem */ }
+  }
+
+  function repintarSimulado(focoSeletor) {
+    if (typeof document === 'undefined') return;
+    var raiz = document.querySelector('#met-simulado-raiz');
+    if (!raiz) return;
+    raiz.innerHTML = simuladoInnerHTML(CTX);
+    if (SIM.fase === 'prova') iniciarTimer(); else pararTimer();
+    if (focoSeletor) {
+      var alvo = raiz.querySelector(focoSeletor);
+      if (alvo && alvo.focus) alvo.focus();
+    }
+  }
+
+  function entrarProva(full) {
+    SIM.aberto = full;
+    // servidor vence em conflito; backup local cobre o que não subiu
+    var doServidor = (full && (full.respostasSalvas && typeof full.respostasSalvas === 'object'
+      ? full.respostasSalvas : full.respostas)) || {};
+    SIM.respostas = mesclarRespostas(lerLocal(full.id), doServidor);
+    var questoes = full.questoes || [];
+    SIM.pos = 0;
+    for (var i = 0; i < questoes.length; i++) {
+      if (SIM.respostas[questoes[i].id] == null) { SIM.pos = i; break; }
+      if (i === questoes.length - 1) SIM.pos = i;
+    }
+    SIM.fase = 'prova';
+    SIM.erro = ''; SIM.erroCodigo = '';
+    SIM.confirmEntregar = false; SIM.confirmAbandonar = false;
+    SIM.avisoSalvarMostrado = false; SIM.entregando = false;
+    gravarLocal();
+    repintarSimulado();
+    agendarTimer(); // se a tela ainda vai entrar no DOM (telaSimulado)
+    if (full.aviso) avisar(full.aviso);
+    if (full.retomado) avisar('Simulado retomado de onde você parou.');
+  }
+
+  function marcarSalvo(texto) {
+    if (typeof document === 'undefined') return;
+    var el = document.querySelector('[data-metodo-salvo]');
+    if (el) el.textContent = texto;
+  }
+  function agendarSalvar() {
+    gravarLocal();
+    marcarSalvo('Salvando…');
+    if (salvarTimer) clearTimeout(salvarTimer);
+    salvarTimer = setTimeout(function () {
+      if (!CTX || !SIM.aberto || SIM.fase !== 'prova') return;
+      var id = SIM.aberto.id, respostas = Object.assign({}, SIM.respostas);
+      Promise.resolve().then(function () { return CTX.api('simuladoSalvar', { id: id, respostas: respostas }); })
+        .then(function (r) {
+          // tempo esgotou entre o toque e o salvar: o servidor já entregou
+          // com as respostas salvas e devolve o resultado (sem erro, p/ a
+          // entrega não sofrer rollback) — cai direto na tela de resultado
+          if (r && r.expirado && r.resultado) {
+            pararTimer();
+            apagarLocal(id);
+            SIM.resultado = r.resultado;
+            SIM.aberto = null;
+            SIM.fase = 'resultado';
+            repintarSimulado();
+            avisar(r.mensagem || 'Tempo esgotado — simulado entregue!');
+            return;
+          }
+          marcarSalvo('Respostas salvas ✓');
+        })
+        .catch(function () {
+          marcarSalvo('Sem conexão pra salvar agora — respostas guardadas neste aparelho.');
+          if (!SIM.avisoSalvarMostrado) {
+            SIM.avisoSalvarMostrado = true;
+            avisar('Não consegui salvar no servidor agora; suas respostas estão guardadas neste aparelho.');
+          }
+        });
+    }, 800);
+  }
+
+  // atualiza a prova sem repintar tudo (não rouba o foco de quem tocou)
+  function atualizarProvaNoLugar() {
+    if (typeof document === 'undefined' || !SIM.aberto) return;
+    var questoes = SIM.aberto.questoes || [], q = questoes[SIM.pos] || {};
+    var respondidas = Object.keys(SIM.respostas).length;
+    document.querySelectorAll('.met-alt').forEach(function (b) {
+      b.setAttribute('aria-pressed', String(SIM.respostas[q.id] === Number(b.dataset.i)));
+    });
+    document.querySelectorAll('.met-num').forEach(function (b, i) {
+      var resp = SIM.respostas[questoes[i] && questoes[i].id] != null;
+      b.classList.toggle('respondida', resp);
+      b.setAttribute('aria-label', 'Questão ' + (i + 1) + (resp ? ', respondida' : ', em branco'));
+    });
+    var cont = document.querySelector('[data-metodo-respondidas]');
+    if (cont) cont.textContent = respondidas + ' de ' + questoes.length + ' respondidas';
+    var barra = document.querySelector('[data-metodo-barra]');
+    if (barra) barra.style.width = pc(respondidas, questoes.length) + '%';
+    var limpar = document.querySelector('[data-metodo="limparResposta"]');
+    if (limpar) limpar.disabled = SIM.respostas[q.id] == null;
+  }
+
+  async function entregarSimulado(automatico) {
+    if (!CTX || !SIM.aberto || SIM.entregando) return;
+    pararTimer(); // antes de entregar, o relógio para
+    if (salvarTimer) { clearTimeout(salvarTimer); salvarTimer = null; }
+    SIM.entregando = true; SIM.confirmEntregar = true;
+    repintarSimulado();
+    try {
+      var resultado = await CTX.api('simuladoEntregar', { id: SIM.aberto.id, respostas: SIM.respostas });
+      apagarLocal(SIM.aberto.id);
+      SIM.resultado = resultado;
+      SIM.aberto = null;
+      SIM.fase = 'resultado';
+      SIM.erro = ''; SIM.erroCodigo = '';
+      SIM.entregando = false; SIM.confirmEntregar = false;
+      repintarSimulado();
+      if (typeof window !== 'undefined') window.scrollTo(0, 0);
+      avisar(automatico ? 'Tempo esgotado — simulado entregue!' : 'Simulado entregue! Nota ' + notaBR(resultado.nota) + ' 💀');
+    } catch (e) {
+      SIM.entregando = false;
+      SIM.erro = (e && e.message) || 'Não foi possível entregar agora. Suas respostas estão salvas — tente de novo.';
+      SIM.erroCodigo = (e && e.codigo) || '';
+      repintarSimulado('[data-metodo="confirmarEntrega"]');
+      iniciarTimer(); // se ainda há tempo, o relógio volta
+      avisar(SIM.erro);
+    }
+  }
+
+  async function recarregarStatus() {
+    SIM.status = await CTX.api('simuladoStatus');
+    SIM.aberto = (SIM.status && SIM.status.aberto) || null;
+    SIM.fase = 'montar';
+    SIM.confirmAbandonar = false;
+  }
+
+  function textoCompartilhar() {
+    var r = SIM.resultado || {};
+    return r.textoCompartilhar || textoNota(r);
+  }
+  async function copiarResultado() {
+    var texto = textoCompartilhar();
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(texto);
+      } else {
+        var area = document.createElement('textarea');
+        area.value = texto;
+        area.setAttribute('readonly', '');
+        area.style.position = 'fixed'; area.style.opacity = '0';
+        document.body.appendChild(area);
+        area.select();
+        document.execCommand('copy');
+        area.remove();
+      }
+      avisar('Resultado copiado! Cola onde quiser 💀');
+    } catch (e) {
+      avisar('Não consegui copiar automaticamente. Seu resultado: ' + texto);
+    }
+  }
+
+  /* ---------- delegação de eventos (registrada 1x) ---------- */
+
+  var eventosRegistrados = false;
+  function registrarEventos() {
+    if (eventosRegistrados || typeof document === 'undefined') return;
+    eventosRegistrados = true;
+
+    document.addEventListener('hashchange', function () {
+      if (typeof location !== 'undefined' && location.hash !== '#simulado') pararTimer();
+    });
+
+    document.addEventListener('change', function (e) {
+      var el = e.target.closest && e.target.closest('[data-metodo-change]');
+      if (!el || !CTX) return;
+      var campo = el.dataset.metodoChange;
+      if (campo === 'concurso') {
+        SIM.pedido.concursoId = el.value;
+        repintarSimulado('[data-metodo-change="concurso"]');
+      } else if (campo === 'tempo') {
+        SIM.pedido.tempoSeg = Number(el.value) || SIM.pedido.tempoSeg;
+      } else if (campo === 'materia') {
+        var lista = SIM.pedido.materias, i = lista.indexOf(el.value);
+        if (el.checked && i < 0) lista.push(el.value);
+        if (!el.checked && i >= 0) lista.splice(i, 1);
+        repintarSimulado('[data-metodo-change="materia"][value="' + CSS.escape(el.value) + '"]');
+      }
+      // 'meta': só vale ao tocar em Salvar (botão ao lado do select)
+    });
+
+    document.addEventListener('click', async function (e) {
+      var b = e.target.closest && e.target.closest('[data-metodo]');
+      if (!b || !CTX) return;
+      var acao = b.dataset.metodo;
+      try {
+        if (acao === 'salvarMeta') {
+          var card = b.closest('.met-card');
+          var select = card && card.querySelector('[data-metodo-change="meta"]');
+          var meta = select ? Number(select.value) : 0;
+          if (!meta) return;
+          b.disabled = true;
+          await CTX.api('metodoDefinirMeta', { meta: meta });
+          avisar('Meta atualizada: ' + meta + ' questões por dia 🎯');
+          if (CTX.recarregarPainel) CTX.recarregarPainel();
+          else if (CTX.ir) CTX.ir('inicio');
+        } else if (acao === 'tentarRevisao') {
+          var raizRev = document.querySelector('#met-revisao-raiz');
+          if (raizRev) raizRev.outerHTML = await telaRevisao(CTX);
+        } else if (acao === 'comecarRevisao') {
+          b.disabled = true;
+          REV.erro = ''; REV.erroCodigo = '';
+          var fila = await CTX.api('revisaoFila', { limite: REV.sessaoMax || REV.vencidas || 20 });
+          var ids = (fila && fila.ids) || ((fila && fila.itens) || []).map(function (item) {
+            return item && (item.id != null ? item.id : item.questaoId);
+          }).filter(function (id) { return id != null; });
+          if (!ids.length) {
+            b.disabled = false;
+            avisar('Nenhuma questão vencida pra revisar agora. Você está em dia 💀');
+            return;
+          }
+          CTX.estudar({ simuladoIds: ids, nomeCaderno: 'Revisão de erradas' });
+        } else if (acao === 'fonte') {
+          SIM.pedido.fonte = b.dataset.v;
+          repintarSimulado('[data-metodo="fonte"][data-v="' + b.dataset.v + '"]');
+        } else if (acao === 'quantidade') {
+          SIM.pedido.quantidade = Number(b.dataset.v) || 20;
+          var tempos = temposPara(SIM.pedido.quantidade);
+          if (tempos.indexOf(SIM.pedido.tempoSeg) < 0) SIM.pedido.tempoSeg = tempos[1];
+          repintarSimulado('[data-metodo="quantidade"][data-v="' + b.dataset.v + '"]');
+        } else if (acao === 'comecarSimulado') {
+          var p = SIM.pedido;
+          if (p.fonte === 'concurso' && !p.concursoId) { avisar('Selecione o concurso do simulado.'); return; }
+          if (p.fonte === 'materias' && !p.materias.length) { avisar('Marque pelo menos uma matéria.'); return; }
+          var pedido = { quantidade: p.quantidade, tempoSeg: p.tempoSeg };
+          if (p.fonte === 'concurso') pedido.concursoId = p.concursoId;
+          if (p.fonte === 'materias') pedido.materias = p.materias.slice();
+          SIM.ocupado = true; SIM.erro = ''; SIM.erroCodigo = '';
+          repintarSimulado();
+          try {
+            var full = await CTX.api('simuladoIniciar', { pedido: pedido });
+            SIM.ocupado = false;
+            entrarProva(full);
+          } catch (err) {
+            SIM.ocupado = false;
+            SIM.erro = (err && err.message) || 'Não foi possível começar o simulado agora.';
+            SIM.erroCodigo = (err && err.codigo) || '';
+            repintarSimulado('[data-metodo="comecarSimulado"]');
+            avisar(SIM.erro);
+          }
+        } else if (acao === 'continuarSimulado') {
+          if (SIM.aberto && (SIM.aberto.questoes || []).length) {
+            entrarProva(SIM.aberto); // status já traz o simulado completo
+          } else {
+            // sem questões no status: iniciar retoma o aberto no servidor
+            SIM.ocupado = true; repintarSimulado();
+            try {
+              var retomado = await CTX.api('simuladoIniciar', { pedido: {} });
+              SIM.ocupado = false;
+              entrarProva(retomado);
+            } catch (err2) {
+              SIM.ocupado = false;
+              SIM.erro = (err2 && err2.message) || 'Não foi possível retomar o simulado agora.';
+              SIM.erroCodigo = (err2 && err2.codigo) || '';
+              repintarSimulado();
+              avisar(SIM.erro);
+            }
+          }
+        } else if (acao === 'abandonarSimulado') {
+          if (!SIM.confirmAbandonar) {
+            SIM.confirmAbandonar = true;
+            repintarSimulado('[data-metodo="abandonarSimulado"]');
+            return;
+          }
+          SIM.ocupado = true; repintarSimulado();
+          try {
+            var idAbandonado = SIM.aberto && SIM.aberto.id;
+            await CTX.api('simuladoAbandonar', { id: idAbandonado });
+            apagarLocal(idAbandonado);
+            SIM.ocupado = false; SIM.erro = ''; SIM.erroCodigo = '';
+            await recarregarStatus();
+            repintarSimulado();
+            avisar('Simulado abandonado.');
+          } catch (err3) {
+            SIM.ocupado = false;
+            SIM.erro = (err3 && err3.message) || 'Não foi possível abandonar agora.';
+            SIM.erroCodigo = (err3 && err3.codigo) || '';
+            repintarSimulado();
+            avisar(SIM.erro);
+          }
+        } else if (acao === 'alternativa') {
+          var q = (SIM.aberto.questoes || [])[SIM.pos];
+          if (!q) return;
+          SIM.respostas[q.id] = Number(b.dataset.i);
+          SIM.confirmEntregar = false;
+          atualizarProvaNoLugar();
+          agendarSalvar();
+        } else if (acao === 'limparResposta') {
+          var q2 = (SIM.aberto.questoes || [])[SIM.pos];
+          if (!q2) return;
+          delete SIM.respostas[q2.id];
+          SIM.confirmEntregar = false;
+          atualizarProvaNoLugar();
+          agendarSalvar();
+        } else if (acao === 'irQuestao' || acao === 'anterior' || acao === 'proxima') {
+          var totalQ = (SIM.aberto.questoes || []).length;
+          if (acao === 'irQuestao') SIM.pos = Number(b.dataset.i) || 0;
+          if (acao === 'anterior') SIM.pos = Math.max(0, SIM.pos - 1);
+          if (acao === 'proxima') SIM.pos = Math.min(totalQ - 1, SIM.pos + 1);
+          SIM.confirmEntregar = false;
+          repintarSimulado('.met-questao-titulo');
+        } else if (acao === 'entregar') {
+          SIM.confirmEntregar = true;
+          repintarSimulado('[data-metodo="confirmarEntrega"]');
+        } else if (acao === 'voltarProva') {
+          SIM.confirmEntregar = false;
+          repintarSimulado('[data-metodo="entregar"]');
+        } else if (acao === 'confirmarEntrega') {
+          await entregarSimulado(false);
+        } else if (acao === 'copiarResultado') {
+          await copiarResultado();
+        } else if (acao === 'compartilharResultado') {
+          if (navigator.share) {
+            try {
+              await navigator.share({ title: 'Meu simulado no Bizu Militar', text: textoCompartilhar() });
+            } catch (errShare) { /* aluno cancelou o compartilhamento */ }
+          } else {
+            await copiarResultado();
+          }
+        } else if (acao === 'novoSimulado') {
+          SIM.resultado = null; SIM.erro = ''; SIM.erroCodigo = '';
+          SIM.pedido = SIM.pedido || pedidoPadrao();
+          try { await recarregarStatus(); } catch (err4) {
+            SIM.fase = 'montar'; SIM.aberto = null;
+            SIM.erro = (err4 && err4.message) || 'Não foi possível carregar o simulado agora.';
+            SIM.erroCodigo = (err4 && err4.codigo) || '';
+          }
+          repintarSimulado();
+          if (typeof window !== 'undefined') window.scrollTo(0, 0);
+        }
+      } catch (errGeral) {
+        // salvar meta / começar revisão e afins: erro em PT, sem quebrar a tela
+        var mensagem = (errGeral && errGeral.message) || 'Algo deu errado. Tente de novo.';
+        if (acao === 'comecarRevisao') {
+          REV.erro = mensagem;
+          REV.erroCodigo = (errGeral && errGeral.codigo) || '';
+          var erroEl = document.querySelector('[data-metodo-erro]');
+          if (erroEl) {
+            erroEl.innerHTML = escPadrao(mensagem)
+              + ((REV.erroCodigo === 'plano' || REV.erroCodigo === 'limite')
+                ? ' <a href="#planos"><b>Conhecer o plano Total</b></a>' : '');
+          }
+          b.disabled = false;
+        }
+        if (acao === 'salvarMeta') b.disabled = false;
+        avisar(mensagem);
+      }
+    });
+  }
+  registrarEventos();
+
+  var BizuMetodo = {
+    cardsHTML: cardsHTML,
+    secaoPainelHTML: secaoPainelHTML,
+    telaSimulado: telaSimulado,
+    telaRevisao: telaRevisao,
+    // helpers puros (teste no node)
+    formatarTempo: formatarTempo,
+    rotuloTempo: rotuloTempo,
+    temposPara: temposPara,
+    textoNota: textoNota,
+    notaBR: notaBR,
+    dataCurta: dataCurta,
+    opcoesMeta: opcoesMeta,
+    percentualDe: percentualDe,
+    contarRespostas: contarRespostas,
+    mesclarRespostas: mesclarRespostas,
+    agruparTopicos: agruparTopicos,
+    montarCards: cardsHTML,
+    montarSecaoPainel: secaoPainelHTML,
+    _ctx: null,
+    _sim: SIM,
+  };
+  if (typeof window !== 'undefined') window.BizuMetodo = BizuMetodo;
+  if (typeof module !== 'undefined' && module.exports) module.exports = BizuMetodo;
+})();

@@ -131,9 +131,14 @@
     }
     h += '</div>';
 
-    // 3. Meta do dia + sequência
+    // 3. Método (metodo.js): meta ajustável + sequência, ponto fraco por
+    // tópico, revisão das erradas e simulado cronometrado. Sem o resumo
+    // (migration não rodada/sem rede), cai no card antigo de meta.
+    if (ctx.metodo && ctx.metodoResumo) {
+      h += ctx.metodo.cardsHTML(ctx.metodoResumo, ctx);
+    }
     var meta = metaDoDia(painel, eu);
-    if (meta) {
+    if (meta && !ctx.metodoResumo) {
       h += '<div class="caixa pa-card"><h2>Meta de hoje</h2>'
         + '<p class="pa-numero">' + meta.feitas + '<span class="cinza"> / ' + meta.meta + ' questões</span></p>'
         + '<div class="pista" role="img" aria-label="' + meta.feitas + ' de ' + meta.meta + ' questões hoje">'
@@ -181,7 +186,7 @@
     // 6. Desempenho
     h += '<div class="caixa pa-card"><h2>Seu desempenho</h2>';
     if (painel && painel.total > 0) {
-      var fraca = materiaFraca(painel);
+      var fraca = ctx.metodoResumo ? null : materiaFraca(painel);
       h += '<p class="pa-numero">' + pc(painel.certas, painel.total) + '%<span class="cinza"> de acertos</span></p>'
         + '<p class="cinza peq">' + n1(painel.total, 'questão resolvida', 'questões resolvidas')
         + ' · ' + painel.certas + ' certas · ' + painel.erradas + ' erradas</p>'
@@ -221,9 +226,11 @@
       return Promise.resolve().then(function () { return ctx.api(acao); })
         .catch(function () { return null; });
     };
-    return Promise.all([pega('painel'), pega('perfil'), pega('cadernos'), pega('assistenteStatus')])
+    return Promise.all([pega('painel'), pega('perfil'), pega('cadernos'), pega('assistenteStatus'),
+      ctx.metodo ? pega('metodoResumo') : Promise.resolve(null)])
       .then(function (r) {
         ctx.painel = r[0]; ctx.perfil = r[1]; ctx.cadernos = r[2]; ctx.status = r[3];
+        ctx.metodoResumo = r[4];
         return montar(ctx);
       });
   }
