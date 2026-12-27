@@ -121,8 +121,11 @@
     var metodo = ctx.metodo && ctx.metodoResumo ? ctx.metodo : null;
 
     var h = '';
-    // 1. Saudação, já dizendo qual é o curso do aluno
-    h += '<section class="faixa pa-topo"><div class="pa-saudacao">'
+    // QUADRO ÚNICO (27/12/2026): tudo do aluno num quadro só, como
+    // SQ10/QConcursos — cabeçalho, números do dia, continuar em destaque
+    // e linhas internas separadas por fio, sem cards espalhados.
+    h += '<section class="faixa pa-faixa"><div class="pa-quadro">'
+      + '<div class="pa-quadro-topo"><div class="pa-saudacao">'
       + ctx.avatar(eu.nome, eu.foto, 'grande', 'data-fp-eu')
       + '<div><h1>' + saudacao + ', ' + esc(primeiro) + '!</h1>'
       + '<p class="pa-sub">' + (curso
@@ -132,9 +135,26 @@
           + 'pra revisão e simulado serem do seu edital.')
       + '</p></div>'
       + '<span class="selo pa-selo">' + (eu.admin ? 'Admin' : eu.total ? 'Plano Total' : 'Plano Grátis') + '</span>'
-      + '</div></section>';
+      + '</div></div>';
 
-    h += '<section class="faixa pa-grade">';
+    // Faixa de números: visão geral num relance
+    var resumoM = ctx.metodoResumo || {};
+    var metaK = resumoM.meta || metaDoDia(painel, eu) || {};
+    var feitasK = metaK.feitas || 0, alvoK = metaK.meta || 20;
+    var seqK = metaK.sequencia || (painel && painel.sequencia) || 0;
+    var revK = (resumoM.revisao && resumoM.revisao.vencidas) || 0;
+    var pctK = painel && painel.total ? pc(painel.certas, painel.total) + '%' : '—';
+    var kpi = function (valor, rotulo) {
+      return '<div class="pa-kpi"><b>' + valor + '</b><span>' + rotulo + '</span></div>';
+    };
+    h += '<div class="pa-kpis" role="group" aria-label="Resumo do dia">'
+      + kpi(feitasK + '<small>/' + alvoK + '</small>', 'questões hoje')
+      + kpi(seqK ? '🔥 ' + seqK : '0', seqK === 1 ? 'dia seguido' : 'dias seguidos')
+      + kpi(pctK, 'de acertos no geral')
+      + kpi(revK, revK === 1 ? 'revisão vencida' : 'revisões vencidas')
+      + '</div>';
+
+    h += '<div class="pa-secoes">';
 
     // 2. Hoje: meta + sequência (geral, rotulado no card do método).
     // Sem o resumo do método, cai no card antigo, também rotulado geral.
@@ -145,7 +165,7 @@
     } else {
       var meta = metaDoDia(painel, eu);
       if (meta) {
-        h += '<div class="caixa pa-card"><h2>Hoje · meta geral</h2>'
+        h += '<div class="pa-linha"><h2>Hoje · meta geral</h2>'
           + '<p class="cinza peq">Conta tudo que você resolver hoje, de qualquer curso ou treino.</p>'
           + '<p class="pa-numero">' + meta.feitas + '<span class="cinza"> / ' + meta.meta + ' questões</span></p>'
           + '<div class="pista" role="img" aria-label="' + meta.feitas + ' de ' + meta.meta + ' questões hoje">'
@@ -160,7 +180,7 @@
           + (meta.bateu && !eu.total ? '<a class="bt sol" href="#planos">Questões sem limite no Total</a>' : '<a class="bt" href="#questoes">Resolver agora</a>')
           + '</div>';
       }
-      h += '<div class="caixa pa-card"><h2>'
+      h += '<div class="pa-linha"><h2>'
         + (curso ? 'Revisão do seu curso: ' + esc(curso.nome) : 'Revisão geral das erradas')
         + '</h2><p class="cinza peq">Questões que você errou, voltando na hora certa (1 → 3 → 7 dias), '
         + 'separadas por curso, caderno e treino livre.</p>'
@@ -173,7 +193,7 @@
       : cont.tipo === 'curso' ? 'Continuar no seu curso'
       : cont.tipo === 'caderno' ? 'Continuar seu caderno'
       : 'Continuar treino livre';
-    h += '<div class="caixa pa-card pa-largo"><h2>' + tituloContinuar + '</h2>';
+    h += '<div class="pa-linha pa-continuar"><h2>' + tituloContinuar + '</h2>';
     if (cont && cont.tipo === 'curso') {
       var c = cont.curso;
       h += '<p><b>' + esc(c.nome) + '</b></p>'
@@ -211,7 +231,7 @@
     }
 
     // 7. Assistente Caveira (simulado montado por IA — diferente do cronometrado)
-    h += '<div class="caixa pa-card pa-caveira"><div class="linha">'
+    h += '<div class="pa-linha pa-caveira"><div class="linha">'
       + '<img src="img/logo-128.png" alt="" width="56" height="56">'
       + '<div><h2>Assistente Caveira</h2>'
       + '<p class="cinza peq">Simulado montado por IA, do jeito que você pedir'
@@ -230,7 +250,7 @@
     var prova = proximaProva(S.concursos, eu, ctx.hoje, ctx.aberto);
     if (prova) {
       var bloqueado = prova.aberto && !eu.total;
-      h += '<div class="caixa pa-card"><h2>' + (prova.meu ? 'Sua próxima prova' : 'Prova chegando') + '</h2>'
+      h += '<div class="pa-linha"><h2>' + (prova.meu ? 'Sua próxima prova' : 'Prova chegando') + '</h2>'
         + '<p class="pa-numero">' + (prova.dias <= 0 ? 'É hoje!' : prova.dias === 1 ? 'Falta 1 dia' : 'Faltam ' + prova.dias + ' dias') + '</p>'
         + '<p><b>' + esc(prova.concurso.nome) + '</b></p>'
         + '<p class="cinza peq">Prova em ' + dataBR(prova.concurso.prova) + '</p>'
@@ -242,7 +262,7 @@
     }
 
     // 9. Progresso geral (o mapa por matéria/tópico mora em #painel)
-    h += '<div class="caixa pa-card"><h2>Seu progresso geral</h2>'
+    h += '<div class="pa-linha"><h2>Seu progresso geral</h2>'
       + '<p class="cinza peq">Tudo que você já respondeu, de todos os cursos, cadernos e treinos.</p>';
     if (painel && painel.total > 0) {
       // Ponto fraco é do Total: sem o resumo do método, free não recebe
@@ -263,14 +283,25 @@
     }
     h += '</div>';
 
-    // 10. Notícias em destaque (slider, sem duplicar)
+    h += '</div>'; // fecha .pa-secoes
+
+    // Atalhos rápidos, no pé do quadro
+    h += '<nav class="pa-atalhos" aria-label="Atalhos">'
+      + '<a href="#questoes">Questões</a>'
+      + '<a href="#simulados">Meus simulados</a>'
+      + '<a href="#revisao">Revisão</a>'
+      + '<a href="#assistente">Assistente Caveira</a>'
+      + '<a href="#editais">Editais</a>'
+      + '<a href="#aulas">Aulas</a>'
+      + '<a href="#painel">Meu progresso</a>'
+      + '</nav></div></section>'; // fecha quadro
+
+    // 10. Notícias em destaque (slider, sem duplicar) — conteúdo, fora do quadro
     var noticia = (S.noticias || [])[0];
     if (noticia) {
-      h += '<div class="pa-card pa-noticia"><h2 class="pa-titulo-fora">Notícias em destaque</h2>'
-        + (ctx.sliderNoticias ? ctx.sliderNoticias(S.noticias) : ctx.cartaoNoticia(noticia)) + '</div>';
+      h += '<section class="faixa junto"><div class="pa-noticia"><h2 class="pa-titulo-fora">Notícias em destaque</h2>'
+        + (ctx.sliderNoticias ? ctx.sliderNoticias(S.noticias) : ctx.cartaoNoticia(noticia)) + '</div></section>';
     }
-
-    h += '</section>';
 
     // 11. Questão do dia
     if (ctx.questaoHTML) {
