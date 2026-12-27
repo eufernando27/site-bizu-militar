@@ -719,7 +719,7 @@
 
   function heroSimulado(sub) {
     return '<section class="faixa met-hero"><p class="met-etiqueta">Método Bizu Militar</p>'
-      + '<h1>Simulado cronometrado</h1><p>' + escPadrao(sub) + '</p></section>';
+       + '<h1>Simulados</h1><p>' + escPadrao(sub) + '</p></section>';
   }
 
   function montarHTML(ctx) {
@@ -730,7 +730,8 @@
       ? 'Já vem montado no seu curso (' + nomeCurso(principalMontar)
         + '): relógio correndo, sem gabarito no caminho e nota no fim. Dá pra trocar a fonte abaixo.'
       : 'Prova de verdade: relógio correndo, sem gabarito no caminho e nota no fim.')
-      + '<section class="faixa"><div class="pilha">' + erroHTML(SIM.erro, SIM.erroCodigo);
+      + '<section class="faixa"><div class="pilha">' + erroHTML(SIM.erro, SIM.erroCodigo)
+      + (window.BizuSimuladosBanco ? window.BizuSimuladosBanco.catalogoHTML(esc) : '');
 
     // simulado aberto: continuar ou abandonar
     if (SIM.aberto) {
@@ -1309,6 +1310,20 @@
           var tempos = temposPara(SIM.pedido.quantidade);
           if (tempos.indexOf(SIM.pedido.tempoSeg) < 0) SIM.pedido.tempoSeg = tempos[1];
           repintarSimulado('[data-metodo="quantidade"][data-v="' + b.dataset.v + '"]');
+        } else if (acao === 'comecarModelo') {
+          SIM.ocupado = true; SIM.erro = ''; SIM.erroCodigo = '';
+          repintarSimulado();
+          try {
+            var fullModelo = await CTX.api('simuladoModeloIniciar', { modelo: b.dataset.v });
+            SIM.ocupado = false;
+            entrarProva(fullModelo);
+          } catch (errModelo) {
+            SIM.ocupado = false;
+            SIM.erro = (errModelo && errModelo.message) || 'Não foi possível começar o simulado agora.';
+            SIM.erroCodigo = (errModelo && errModelo.codigo) || '';
+            repintarSimulado();
+            avisar(SIM.erro);
+          }
         } else if (acao === 'comecarSimulado') {
           var p = SIM.pedido;
           if (p.fonte === 'concurso' && !p.concursoId) { avisar('Selecione o concurso do simulado.'); return; }

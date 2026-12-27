@@ -359,6 +359,8 @@ async function api(acao, corpo = {}) {
       }
     }
     if (acao === 'simuladoStatus') return rpcNome('simulado_status', {});
+    if (acao === 'simuladosModelo') return rpcNome('simulados_modelo_listar', {});
+    if (acao === 'simuladoModeloIniciar') return rpcNome('simulado_modelo_iniciar', { p_modelo: corpo.modelo || '' });
     if (acao === 'simuladoIniciar') return rpcNome('simulado_iniciar', { p_pedido: corpo.pedido || {} });
     if (acao === 'simuladoSalvar') return rpcNome('simulado_salvar', { p_id: corpo.id || '', p_respostas: corpo.respostas || {} });
     if (acao === 'simuladoEntregar') return rpcNome('simulado_entregar', { p_id: corpo.id || '', p_respostas: corpo.respostas ?? null });
