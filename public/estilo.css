@@ -386,9 +386,9 @@ code{background:var(--fundo);padding:3px 8px;border-radius:6px;overflow-wrap:any
 .pa-des-centro span{font-size:13px;color:var(--cinza);font-weight:600;max-width:110px}
 .pa-des-legenda{grid-column:1;display:flex;flex-wrap:wrap;gap:6px 22px;justify-content:center;font-size:15px}
 .pa-leg-item{display:inline-flex;align-items:center;gap:9px;white-space:nowrap}
-.pa-ponto{flex:none;width:17px;height:17px;border-radius:50%}
-.pa-ponto.acerto{background:var(--amarelo);box-shadow:inset 0 0 0 2px var(--tinta)}
-.pa-ponto.erro{background:#c63a2a;box-shadow:inset 0 0 0 2px #8c2417}
+.pa-ponto{display:block;flex:none;width:17px;height:17px;border-radius:50%}
+.pa-ponto.pa-acerto{background:var(--amarelo);box-shadow:inset 0 0 0 2px var(--tinta)}
+.pa-ponto.pa-erro{background:#c63a2a;box-shadow:inset 0 0 0 2px #8c2417}
 .pa-des-pct{background:var(--amarelo-claro);border-radius:999px;padding:3px 14px}
 .pa-des-dificuldade{grid-column:2;grid-row:1/3;display:grid;gap:12px;align-content:start;padding-top:8px}
 .pa-des-dificuldade h3{font-size:15px}
