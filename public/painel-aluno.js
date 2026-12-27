@@ -112,28 +112,164 @@
   var PERIODOS = [[1, 'Hoje'], [7, 'Últimos 7 dias'], [15, 'Últimos 15 dias'],
     [30, 'Últimos 30 dias'], [0, 'Desde o início']];
   var NIVEIS = { 1: 'Fácil', 2: 'Médio', 3: 'Difícil' };
-  function desempenhoHTML(d, esc) {
-    esc = esc || escPadrao;
-    if (!d) return '<p class="cinza peq">Desempenho indisponível agora.</p>';
-    var total = d.total || 0, certas = d.certas || 0, erradas = d.erradas || 0;
-    var pct = pc(certas, total);
-    var R = 52, C = 2 * Math.PI * R;
-    var h = '<div class="pa-des-topo"><h2>Meu desempenho</h2>'
-      + '<div class="pa-periodos" role="tablist" aria-label="Período">'
-      + PERIODOS.map(function (p) {
-          return '<button role="tab" aria-selected="' + (d.dias === p[0]) + '" data-c="periodoDesempenho" data-dias="' + p[0] + '">' + p[1] + '</button>';
-        }).join('') + '</div></div>';
-    if (!total) {
-      return h + '<p class="cinza">Nenhuma questão resolvida neste período. '
-        + '<a href="#questoes">Resolver agora</a> e seu gráfico nasce aqui.</p>';
+  var GRAFICOS = [['rosca', 'Rosca'], ['pizza', 'Pizza'], ['linha', 'Linha'],
+    ['area', 'Área'], ['histograma', 'Histograma']];
+  var ultimoDesempenho = null;
+  function graficoPreferido() {
+    try {
+      var g = window.localStorage.getItem('bizu-grafico-desempenho');
+      if (GRAFICOS.some(function (x) { return x[0] === g; })) return g;
+    } catch (e) { /* sem storage: rosca */ }
+    return 'rosca';
+  }
+  function salvarGrafico(g) {
+    try { window.localStorage.setItem('bizu-grafico-desempenho', g); } catch (e) { /* ignora */ }
+  }
+  var f1 = function (n) { return Math.round(n * 10) / 10; };
+  var diaCurto = function (iso) {
+    var p = String(iso || '').split('-');
+    return p.length === 3 ? p[2] + '/' + p[1] : '';
+  };
+
+  // Pizza: fatias acertos (amarelo) x erros (vermelho)
+  function pizzaSVG(certas, erradas, total) {
+    var cx = 64, cy = 64, r = 56;
+    var fatia = function (de, ate, classe) {
+      if (ate - de <= 0) return '';
+      if (ate - de >= 0.999) return '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" class="' + classe + '"/>';
+      var a0 = -Math.PI / 2 + de * 2 * Math.PI, a1 = -Math.PI / 2 + ate * 2 * Math.PI;
+      return '<path class="' + classe + '" d="M' + cx + ' ' + cy
+        + ' L' + f1(cx + r * Math.cos(a0)) + ' ' + f1(cy + r * Math.sin(a0))
+        + ' A' + r + ' ' + r + ' 0 ' + (ate - de > 0.5 ? 1 : 0) + ' 1 '
+        + f1(cx + r * Math.cos(a1)) + ' ' + f1(cy + r * Math.sin(a1)) + ' Z"/>';
+    };
+    var pcA = total ? certas / total : 0;
+    return '<svg viewBox="0 0 128 128" role="img" aria-label="Pizza: ' + certas
+      + ' acertos e ' + erradas + ' erros">' + fatia(0, pcA, 'pa-pizza-acerto')
+      + fatia(pcA, 1, 'pa-pizza-erro') + '</svg>';
+  }
+
+  // Série diária (RPC) ou, sem ela, um ponto único com o total do período
+  function serieDe(d) {
+    if (d.serie && d.serie.length) return d.serie;
+    return [{ dia: '', total: d.total || 0, certas: d.certas || 0, erradas: d.erradas || 0 }];
+  }
+
+  // Linha/Área: % de acerto por dia (dias sem questão quebram a linha)
+  function linhaSVG(d, area) {
+    var serie = serieDe(d), W = 320, H = 180, mE = 34, mD = 10, mT = 12, mB = 26;
+    var x = function (i) { return serie.length === 1 ? (mE + W - mD) / 2 : mE + i * (W - mE - mD) / (serie.length - 1); };
+    var y = function (v) { return mT + (100 - v) * (H - mT - mB) / 100; };
+    var h = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="'
+      + (area ? 'Área' : 'Linha') + ' do percentual de acerto por dia">';
+    [0, 50, 100].forEach(function (v) {
+      h += '<line x1="' + mE + '" x2="' + (W - mD) + '" y1="' + y(v) + '" y2="' + y(v) + '" class="pa-grade"/>'
+        + '<text x="' + (mE - 5) + '" y="' + (y(v) + 4) + '" class="pa-eixo" text-anchor="end">' + v + '%</text>';
+    });
+    var trecho = [];
+    var fecha = function () {
+      if (!trecho.length) return;
+      var pts = trecho.map(function (p) { return f1(p[0]) + ',' + f1(p[1]); }).join(' ');
+      if (area && trecho.length > 1) {
+        h += '<polygon class="pa-area" points="' + f1(trecho[0][0]) + ',' + y(0) + ' ' + pts
+          + ' ' + f1(trecho[trecho.length - 1][0]) + ',' + y(0) + '"/>';
+      }
+      if (trecho.length > 1) h += '<polyline class="pa-linha" points="' + pts + '"/>';
+      trecho = [];
+    };
+    serie.forEach(function (s, i) {
+      if (!s.total) { fecha(); return; }
+      trecho.push([x(i), y(pc(s.certas, s.total))]);
+    });
+    fecha();
+    serie.forEach(function (s, i) {
+      if (s.total) h += '<circle cx="' + f1(x(i)) + '" cy="' + f1(y(pc(s.certas, s.total)))
+        + '" r="3.2" class="pa-ponto-graf"><title>' + diaCurto(s.dia) + ': '
+        + pc(s.certas, s.total) + '% (' + s.certas + '/' + s.total + ')</title></circle>';
+    });
+    if (serie.length > 1) {
+      h += '<text x="' + mE + '" y="' + (H - 6) + '" class="pa-eixo">' + diaCurto(serie[0].dia) + '</text>'
+        + '<text x="' + (W - mD) + '" y="' + (H - 6) + '" class="pa-eixo" text-anchor="end">'
+        + diaCurto(serie[serie.length - 1].dia) + '</text>';
     }
-    h += '<div class="pa-des-grade"><div class="pa-des-circulo">'
+    return h + '</svg>';
+  }
+
+  // Histograma: colunas por dia, acertos embaixo e erros empilhados
+  function histogramaSVG(d) {
+    var serie = serieDe(d), W = 320, H = 180, mE = 30, mD = 8, mT = 14, mB = 26;
+    var max = Math.max.apply(null, serie.map(function (s) { return s.total || 0; }).concat([1]));
+    var passo = (W - mE - mD) / serie.length, larg = Math.max(3, Math.min(26, passo * 0.68));
+    var y = function (v) { return mT + (max - v) * (H - mT - mB) / max; };
+    var h = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Histograma de questões por dia, acertos e erros">';
+    [0, max].forEach(function (v) {
+      h += '<line x1="' + mE + '" x2="' + (W - mD) + '" y1="' + y(v) + '" y2="' + y(v) + '" class="pa-grade"/>'
+        + '<text x="' + (mE - 5) + '" y="' + (y(v) + 4) + '" class="pa-eixo" text-anchor="end">' + v + '</text>';
+    });
+    serie.forEach(function (s, i) {
+      if (!s.total) return;
+      var bx = mE + i * passo + (passo - larg) / 2;
+      var hA = y(0) - y(s.certas || 0), hE = y(0) - y(s.erradas || 0);
+      h += '<g><title>' + diaCurto(s.dia) + ': ' + s.certas + ' acertos, ' + s.erradas + ' erros</title>'
+        + '<rect x="' + f1(bx) + '" y="' + f1(y(s.certas || 0)) + '" width="' + f1(larg)
+        + '" height="' + f1(hA) + '" class="pa-col-acerto"/>'
+        + '<rect x="' + f1(bx) + '" y="' + f1(y(s.total)) + '" width="' + f1(larg)
+        + '" height="' + f1(hE) + '" class="pa-col-erro"/></g>';
+    });
+    if (serie.length > 1) {
+      h += '<text x="' + mE + '" y="' + (H - 6) + '" class="pa-eixo">' + diaCurto(serie[0].dia) + '</text>'
+        + '<text x="' + (W - mD) + '" y="' + (H - 6) + '" class="pa-eixo" text-anchor="end">'
+        + diaCurto(serie[serie.length - 1].dia) + '</text>';
+    }
+    return h + '</svg>';
+  }
+
+  function graficoHTML(d, tipo, total, certas, erradas, pct) {
+    if (tipo === 'pizza') {
+      return '<div class="pa-des-circulo pa-des-pizza">' + pizzaSVG(certas, erradas, total)
+        + '<div class="pa-des-centro pa-des-centro-pizza"><b>' + total.toLocaleString('pt-BR') + '</b>'
+        + '<span>questões resolvidas</span></div></div>';
+    }
+    if (tipo === 'linha' || tipo === 'area') {
+      return '<div class="pa-des-grafico"><h3>% de acerto por dia</h3>' + linhaSVG(d, tipo === 'area') + '</div>';
+    }
+    if (tipo === 'histograma') {
+      return '<div class="pa-des-grafico"><h3>Questões por dia</h3>' + histogramaSVG(d) + '</div>';
+    }
+    var R = 52, C = 2 * Math.PI * R;
+    return '<div class="pa-des-circulo">'
       + '<svg viewBox="0 0 128 128" role="img" aria-label="' + total + ' questões resolvidas, ' + pct + '% de acerto">'
       + '<circle cx="64" cy="64" r="' + R + '" class="pa-anel-fundo"/>'
       + '<circle cx="64" cy="64" r="' + R + '" class="pa-anel-erros" stroke-dasharray="' + C + '" stroke-dashoffset="0"/>'
       + '<circle cx="64" cy="64" r="' + R + '" class="pa-anel-acertos" stroke-dasharray="' + (C * certas / total) + ' ' + C + '"/>'
       + '</svg><div class="pa-des-centro"><b>' + total.toLocaleString('pt-BR') + '</b>'
-      + '<span>questões resolvidas</span></div></div>'
+      + '<span>questões resolvidas</span></div></div>';
+  }
+
+  function desempenhoHTML(d, esc, tipo) {
+    esc = esc || escPadrao;
+    if (d) ultimoDesempenho = d;
+    tipo = tipo || graficoPreferido();
+    if (!d) return '<p class="cinza peq">Desempenho indisponível agora.</p>';
+    var total = d.total || 0, certas = d.certas || 0, erradas = d.erradas || 0;
+    var pct = pc(certas, total);
+    var largo = tipo === 'linha' || tipo === 'area' || tipo === 'histograma';
+    var h = '<div class="pa-des-topo"><h2>Meu desempenho</h2>'
+      + '<div class="pa-des-controles">'
+      + '<div class="pa-periodos" role="tablist" aria-label="Período">'
+      + PERIODOS.map(function (p) {
+          return '<button role="tab" aria-selected="' + (d.dias === p[0]) + '" data-c="periodoDesempenho" data-dias="' + p[0] + '">' + p[1] + '</button>';
+        }).join('') + '</div>'
+      + '<div class="pa-graficos" role="group" aria-label="Tipo de gráfico">'
+      + GRAFICOS.map(function (g) {
+          return '<button aria-pressed="' + (tipo === g[0]) + '" data-c="graficoDesempenho" data-tipo="' + g[0] + '">' + g[1] + '</button>';
+        }).join('') + '</div></div></div>';
+    if (!total) {
+      return h + '<p class="cinza">Nenhuma questão resolvida neste período. '
+        + '<a href="#questoes">Resolver agora</a> e seu gráfico nasce aqui.</p>';
+    }
+    h += '<div class="pa-des-grade' + (largo ? ' pa-des-grade-largo' : '') + '">'
+      + graficoHTML(d, tipo, total, certas, erradas, pct)
       + '<div class="pa-des-legenda"><span class="pa-leg-item"><i class="pa-ponto pa-acerto"></i>'
       + '<b>Acertos:</b> ' + certas.toLocaleString('pt-BR') + ' (' + pct + '%)</span>'
       + '<span class="pa-leg-item"><i class="pa-ponto pa-erro"></i>'
@@ -378,7 +514,7 @@
       });
   }
 
-  var BizuPainel = { tela: tela, montar: montar, continuar: continuar, metaDoDia: metaDoDia, proximaProva: proximaProva, materiaFraca: materiaFraca, cursoPrincipalPainel: cursoPrincipalPainel, desempenhoHTML: desempenhoHTML };
+  var BizuPainel = { tela: tela, montar: montar, continuar: continuar, metaDoDia: metaDoDia, proximaProva: proximaProva, materiaFraca: materiaFraca, cursoPrincipalPainel: cursoPrincipalPainel, desempenhoHTML: desempenhoHTML, redesenharDesempenho: function (tipo, esc) { salvarGrafico(tipo); return desempenhoHTML(ultimoDesempenho, esc, tipo); } };
   if (typeof window !== 'undefined') window.BizuPainel = BizuPainel;
   if (typeof module !== 'undefined' && module.exports) module.exports = BizuPainel;
 })();

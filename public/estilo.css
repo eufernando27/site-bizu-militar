@@ -411,3 +411,36 @@ code{background:var(--fundo);padding:3px 8px;border-radius:6px;overflow-wrap:any
  .pa-periodos{width:100%}
  .pa-periodos button{flex:1;padding:6px 4px;font-size:12.5px}
 }
+
+/* Seletor de gráfico + pizza/linha/área/histograma (27/12/2026) */
+.pa-des-controles{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.pa-graficos{display:flex;flex-wrap:wrap;gap:4px}
+.pa-graficos button{min-height:34px;padding:4px 10px;font-size:12.5px;font-weight:600;color:var(--cinza);background:var(--fundo);border:1px solid var(--linha);border-radius:999px}
+.pa-graficos [aria-pressed=true]{background:var(--tinta);border-color:var(--tinta);color:#fff}
+.pa-des-pizza svg{transform:none}
+.pa-pizza-acerto{fill:var(--amarelo);stroke:var(--papel);stroke-width:2}
+.pa-pizza-erro{fill:#c63a2a;stroke:var(--papel);stroke-width:2}
+.pa-des-centro-pizza{inset:auto;left:50%;top:50%;transform:translate(-50%,-50%);background:var(--papel);border-radius:999px;padding:6px 14px;box-shadow:0 1px 6px rgb(0 0 0/.18)}
+.pa-des-centro-pizza b{font-size:22px}
+.pa-des-centro-pizza span{font-size:11px}
+.pa-des-grafico{grid-column:1/3;display:grid;gap:6px;align-content:start}
+.pa-des-grafico h3{font-size:15px}
+.pa-des-grafico svg{width:100%;height:auto}
+.pa-grade{stroke:var(--linha);stroke-width:1}
+.pa-eixo{font-size:10.5px;fill:var(--cinza);font-weight:600}
+.pa-linha{fill:none;stroke:var(--tinta);stroke-width:2.6;stroke-linejoin:round;stroke-linecap:round}
+.pa-area{fill:var(--amarelo);opacity:.45}
+.pa-ponto-graf{fill:var(--amarelo);stroke:var(--tinta);stroke-width:1.6}
+.pa-col-acerto{fill:var(--amarelo)}
+.pa-col-erro{fill:#c63a2a}
+.pa-des-grade-largo .pa-des-legenda{grid-column:1/3;grid-row:2}
+.pa-des-grade-largo .pa-des-dificuldade{grid-column:1/3;grid-row:3}
+.pa-des-grade-largo .pa-des-disciplinas{grid-row:1/4}
+@media(max-width:900px){
+ .pa-des-controles{width:100%}
+ .pa-graficos{width:100%}
+ .pa-graficos button{flex:1;padding:4px 2px}
+ .pa-des-grafico{grid-column:1}
+ .pa-des-grade-largo .pa-des-legenda,.pa-des-grade-largo .pa-des-dificuldade{grid-column:1;grid-row:auto}
+ .pa-des-grade-largo .pa-des-disciplinas{grid-row:auto}
+}
