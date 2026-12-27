@@ -304,3 +304,6 @@ code{background:var(--fundo);padding:3px 8px;border-radius:6px;overflow-wrap:any
 .filtros input,.filtros select{min-height:40px;padding:6px 10px}
 .indice .mini{min-height:36px;padding:4px 10px;font-size:13px;background:var(--fundo);color:var(--cinza);border:1px solid var(--linha);border-radius:999px}
 .grupo{border:1px solid var(--linha)}
+
+.chip[aria-pressed=true] small{color:#fff}
+.indice .mini:hover{background:var(--fundo)}
