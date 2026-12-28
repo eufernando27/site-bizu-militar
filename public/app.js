@@ -47,11 +47,11 @@ function rosca(certas, erradas, total, tam = 180) {
 const legenda = (c, e, t) => `<ul class="legenda">${[['v', c, c === 1 ? 'acerto' : 'acertos'], ['x', e, e === 1 ? 'erro' : 'erros'], ...(t > c + e ? [['z', t - c - e, t - c - e === 1 ? 'não resolvida' : 'não resolvidas']] : [])].map(([k, v, n]) => `<li><i class="${k}"></i><b>${v}</b> ${n}<span class="cinza">${pc(v, t)}%</span></li>`).join('')}</ul>`;
 const linhaMateria = (m, botao = '') => `<div class="mat-rosca">${rosca(m.certas, m.erradas, m.total, 76)}<div><b>${esc(m.materia)}</b><span class="peq"><span class="cv">${n1(m.certas, 'acerto', 'acertos')}</span> · <span class="cx">${n1(m.erradas, 'erro', 'erros')}</span>${m.total > m.certas + m.erradas ? ` · ${m.total - m.certas - m.erradas} por fazer` : ''}</span></div>${botao}</div>`;
 
-/* ---------- moldura: topo (4 abas + submenus), rodapé e abas do celular ---------- */
-/* Só 4 abas à mostra: Estudar e Concursos abrem submenu com o que combina;
-   Ranking e Planos são diretos. Início fica no logo e Meu perfil/Entrar/
-   Criar conta à direita, fora das 4. Nada some: toda rota antiga continua
-   a no máximo 2 toques (aba -> item), no desktop e no celular. */
+/* ---------- moldura: topo (5 abas + submenus), rodapé e abas do celular ---------- */
+/* Início, Ranking e Planos são diretos; Estudar e Concursos abrem submenu
+   com o que combina. Meu perfil/Entrar/Criar conta à direita, fora das abas.
+   Nada some: toda rota antiga continua a no máximo 2 toques (aba -> item),
+   no desktop e no celular. */
 const MENU_GRUPOS = [
   { id: 'estudar', rotulo: 'Estudar', icone: 'lista', itens: [
     ['questoes', 'Questões', 'lista', 'Treine por matéria, banca e assunto'],
@@ -91,7 +91,7 @@ document.addEventListener('focusin', e => { if (!e.target.closest('.menu-grupo,.
 function moldura() {
   document.title = S.site.nome;
   const abaGrupo = g => `<div class="menu-grupo"><button type="button" class="menu-aba ${grupoAtual(g) ? 'ativa' : ''}" data-menu-grupo="${g.id}" aria-haspopup="true" aria-expanded="false">${g.rotulo}<span class="menu-seta" aria-hidden="true">▾</span></button>${submenuHTML(g)}</div>`;
-  $('#topo').innerHTML = `<a class="marca" href="#inicio" aria-label="${esc(S.site.nome)} — início"><img src="img/logo-128.png" alt="" width="44" height="44"><span>${esc(S.site.nome)}</span></a><nav aria-label="Principal">${MENU_GRUPOS.map(abaGrupo).join('')}<a class="menu-link" href="#ranking" ${atual('ranking')}>Ranking</a><a class="menu-link" href="#planos" ${atual('planos')}>Planos</a></nav>` +
+  $('#topo').innerHTML = `<a class="marca" href="#inicio" aria-label="${esc(S.site.nome)} — início"><img src="img/logo-128.png" alt="" width="44" height="44"><span>${esc(S.site.nome)}</span></a><nav aria-label="Principal"><a class="menu-link" href="#inicio" ${atual('inicio')}>Início</a>${MENU_GRUPOS.map(abaGrupo).join('')}<a class="menu-link" href="#ranking" ${atual('ranking')}>Ranking</a><a class="menu-link" href="#planos" ${atual('planos')}>Planos</a></nav>` +
     (S.eu ? (S.eu.admin ? `<a class="bt forte mini" href="#admin" ${atual('admin')}>Admin</a>` : '') +
       `<a class="perfil-topo" href="#perfil" ${atual('perfil')}><span class="avatar" data-fp-eu data-inicial="${esc(S.eu.nome.trim()[0].toUpperCase())}">${BizuFoto.miolo(S.eu.nome, S.eu.foto)}</span><span class="perfil-rotulo">Meu perfil</span></a>`
       : `<a class="bt liso mini" href="#entrar" ${atual('entrar')}>Entrar</a><a class="bt forte mini criar" href="#cadastro" ${atual('cadastro')}>Criar conta</a>`);
