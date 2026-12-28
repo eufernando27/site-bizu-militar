@@ -586,3 +586,11 @@ code{background:var(--fundo);padding:3px 8px;border-radius:6px;overflow-wrap:any
   .marca img{width:34px;height:34px}
   #topo .bt{padding-inline:9px;font-size:14px}
 }
+
+/* Explicação por alternativa (por que as outras não são a correta) */
+.explicacoes{margin:14px 0;border:1px solid var(--linha,#e5e0d0);border-radius:12px;padding:10px 14px;background:var(--superficie,#fffdf5)}
+.explicacoes summary{cursor:pointer;font-weight:700;font-size:.95rem}
+.explicacoes ul{list-style:none;margin:10px 0 4px;padding:0;display:grid;gap:10px}
+.explicacoes li{display:flex;gap:10px;align-items:flex-start}
+.explicacoes li i{flex:0 0 auto;width:26px;height:26px;border-radius:50%;border:2px solid #c0392b;color:#c0392b;display:grid;place-items:center;font-style:normal;font-weight:800;font-size:.85rem}
+.explicacoes li span{font-size:.95rem;line-height:1.45}

@@ -1076,6 +1076,12 @@
             + '<p>Sua resposta: <b class="' + (item.suaAlternativa == null ? '' : item.ok ? 'cv' : 'cx') + '">' + esc(textoAlt(q, item.suaAlternativa)) + '</b></p>'
             + '<p>Gabarito: <b class="cv">' + esc(textoAlt(q, item.gabarito)) + '</b></p>'
             + (item.comentario ? '<p class="texto"><b>Comentário:</b> ' + esc(item.comentario) + '</p>' : '')
+            + (Array.isArray(item.explicacoes) && item.explicacoes.some(function (e, j) { return j !== item.gabarito && e; })
+              ? '<details class="explicacoes"><summary>Por que as outras não são a correta</summary><ul>'
+                + (q.alternativas || []).map(function (a, j) {
+                    return j === item.gabarito || !item.explicacoes[j] ? ''
+                      : '<li><i>' + esc(letraAlt(q, j)) + '</i><span><b>' + esc(a) + '</b><br>' + esc(item.explicacoes[j]) + '</span></li>';
+                  }).join('') + '</ul></details>' : '')
             + (q.materia ? '<div class="linha">' + botaoTreinar(ctx, q.materia, q.assunto,
               q.assunto ? 'Treinar esse tópico' : 'Treinar essa matéria') + '</div>' : '')
             + '</div></details>';
