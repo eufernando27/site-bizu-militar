@@ -528,3 +528,42 @@ code{background:var(--fundo);padding:3px 8px;border-radius:6px;overflow-wrap:any
 .mapa-cor{width:44px;height:44px;min-height:44px;padding:0;border-radius:50%}
 .mapa-cor.sel{outline:3px solid var(--tinta);outline-offset:2px}
 @media(max-width:600px){.mapa-palco{height:58vh;min-height:380px}.mapa-ferramentas{top:58px}.mapa-ferramentas .mini{padding:4px 10px}}
+
+/* Menu repaginado: 4 abas (Estudar/Concursos com submenu, Ranking, Planos) */
+#topo{z-index:20}
+#topo nav{display:flex;align-items:center;gap:2px;margin-right:10px}
+#topo .menu-link,#topo .menu-aba{font-weight:700;font-size:15px;padding:9px 14px;border-radius:10px;white-space:nowrap}
+#topo .menu-link{text-decoration:none}
+#topo .menu-aba{border:0;background:none;min-height:44px;display:inline-flex;align-items:center;gap:5px;cursor:pointer}
+#topo .menu-link:hover,#topo .menu-aba:hover{background:var(--amarelo-claro)}
+#topo .menu-link[aria-current],#topo .menu-aba.ativa{background:var(--amarelo)}
+.menu-seta{font-size:12px;transition:transform .15s}
+.menu-grupo{position:relative}
+.menu-grupo.aberto .menu-seta{transform:rotate(180deg)}
+#topo .submenu{position:absolute;top:calc(100% + 8px);left:0;min-width:300px;background:var(--papel);border:1.5px solid var(--linha);border-radius:16px;box-shadow:0 18px 40px rgb(28 26 20/.16);padding:8px;display:grid;gap:2px;opacity:0;visibility:hidden;transform:translateY(-4px);transition:opacity .15s,transform .15s,visibility .15s;z-index:30}
+#topo .menu-grupo.aberto .submenu{opacity:1;visibility:visible;transform:none}
+#topo .submenu a{display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:11px;text-decoration:none;font-size:15px}
+#topo .submenu a:hover{background:var(--fundo)}
+#topo .submenu a[aria-current]{background:var(--amarelo)}
+#topo .submenu a span{display:grid;line-height:1.25}
+#topo .submenu a small{color:var(--cinza);font-size:13px;font-weight:500}
+.perfil-topo{display:inline-flex;align-items:center;gap:8px;text-decoration:none;font-weight:700;font-size:15px;padding:4px 10px 4px 4px;border-radius:999px;white-space:nowrap}
+.perfil-topo:hover{background:var(--amarelo-claro)}
+.perfil-topo[aria-current]{background:var(--amarelo)}
+.perfil-topo .avatar{margin:0;width:38px;height:38px;font-size:16px}
+.menu-secao{font-size:15px;text-transform:uppercase;letter-spacing:.06em;color:var(--cinza);margin:26px 0 4px}
+.submenu-celular{display:none}
+@media(max-width:860px){
+  .perfil-rotulo{display:none}
+  .perfil-topo{padding:4px}
+  #abas{position:sticky}
+  #abas .aba-cel{border:0;background:none;min-height:0;display:grid;justify-items:center;gap:2px;font-size:13px;font-weight:600;padding:6px 0;border-radius:10px;cursor:pointer}
+  #abas .aba-cel.ativa,#abas a[aria-current]{background:var(--amarelo)}
+  .submenu-celular{position:absolute;left:8px;right:8px;bottom:calc(100% + 8px);background:var(--papel);border:1.5px solid var(--linha);border-radius:16px;box-shadow:0 18px 40px rgb(28 26 20/.2);padding:10px;z-index:30}
+  .submenu-celular.aberto{display:grid;gap:2px}
+  .submenu-celular>b{padding:4px 10px 8px;font-size:15px}
+  #abas .submenu-celular a{display:flex;align-items:center;gap:11px;padding:11px 10px;border-radius:11px;text-decoration:none;font-weight:600;min-height:48px}
+  #abas .submenu-celular a[aria-current]{background:var(--amarelo)}
+  #abas .submenu-celular a span{display:grid;line-height:1.25}
+  #abas .submenu-celular a small{color:var(--cinza);font-size:13px;font-weight:500}
+}

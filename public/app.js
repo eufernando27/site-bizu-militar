@@ -47,14 +47,63 @@ function rosca(certas, erradas, total, tam = 180) {
 const legenda = (c, e, t) => `<ul class="legenda">${[['v', c, c === 1 ? 'acerto' : 'acertos'], ['x', e, e === 1 ? 'erro' : 'erros'], ...(t > c + e ? [['z', t - c - e, t - c - e === 1 ? 'não resolvida' : 'não resolvidas']] : [])].map(([k, v, n]) => `<li><i class="${k}"></i><b>${v}</b> ${n}<span class="cinza">${pc(v, t)}%</span></li>`).join('')}</ul>`;
 const linhaMateria = (m, botao = '') => `<div class="mat-rosca">${rosca(m.certas, m.erradas, m.total, 76)}<div><b>${esc(m.materia)}</b><span class="peq"><span class="cv">${n1(m.certas, 'acerto', 'acertos')}</span> · <span class="cx">${n1(m.erradas, 'erro', 'erros')}</span>${m.total > m.certas + m.erradas ? ` · ${m.total - m.certas - m.erradas} por fazer` : ''}</span></div>${botao}</div>`;
 
-/* ---------- moldura: topo, rodapé e abas do celular ---------- */
-const MENU = [['inicio', 'Início', 'casa'], ['questoes', 'Questões', 'lista'], ['bancas', 'Bancas anteriores', 'edital'], ['assistente', 'Caveira', 'estrela'], ['simulado', 'Simulados', 'relogio'], ['ranking', 'Ranking', 'painel'], ['mapa', 'Meu Mapa', 'mapa'], ['aulas', 'Aulas', 'toca'], ['editais', 'Editais', 'edital'], ['noticias', 'Notícias', 'jornal'], ['planos', 'Planos', 'estrela'], ['perfil', 'Meu perfil', 'pessoa']];
-const atual = k => { const r = location.hash.slice(1).split('-')[0] || 'inicio'; return ({ concurso: 'editais', noticia: 'noticias', carreira: 'aulas', aula: 'aulas', cadernos: 'perfil', caderno: 'perfil', simulados: 'perfil', novocaderno: 'perfil', painel: 'perfil', revisao: 'perfil', conta: 'perfil', provas: 'bancas', pagar: 'planos', pagarcartao: 'planos', pago: 'planos' }[r] || r) === k ? 'aria-current="page"' : ''; };
+/* ---------- moldura: topo (4 abas + submenus), rodapé e abas do celular ---------- */
+/* Só 4 abas à mostra: Estudar e Concursos abrem submenu com o que combina;
+   Ranking e Planos são diretos. Início fica no logo e Meu perfil/Entrar/
+   Criar conta à direita, fora das 4. Nada some: toda rota antiga continua
+   a no máximo 2 toques (aba -> item), no desktop e no celular. */
+const MENU_GRUPOS = [
+  { id: 'estudar', rotulo: 'Estudar', icone: 'lista', itens: [
+    ['questoes', 'Questões', 'lista', 'Treine por matéria, banca e assunto'],
+    ['bancas', 'Bancas anteriores', 'edital', 'Provas reais com gabarito oficial'],
+    ['simulado', 'Simulados', 'relogio', 'Cronometrados e por concurso'],
+    ['assistente', 'Assistente Caveira', 'estrela', 'Simulado montado do seu jeito'],
+    ['aulas', 'Aulas', 'toca', 'Vídeos e PDFs por matéria'],
+    ['mapa', 'Meu Mapa', 'mapa', 'Cronograma e trilha de estudos'],
+    ['revisao', 'Revisão de erradas', 'certo', 'Onde você precisa corrigir']] },
+  { id: 'concursos', rotulo: 'Concursos', icone: 'edital', itens: [
+    ['editais', 'Editais', 'edital', 'Abertos, em andamento e passados'],
+    ['noticias', 'Notícias', 'jornal', 'Novidades dos concursos']] }];
+const rotaAtual = () => { const r = location.hash.slice(1).split('-')[0] || 'inicio';
+  return { concurso: 'editais', noticia: 'noticias', carreira: 'aulas', aula: 'aulas', provas: 'bancas',
+    simulados: 'simulado', cadernos: 'perfil', caderno: 'perfil', novocaderno: 'perfil', painel: 'perfil',
+    conta: 'perfil', pagar: 'planos', pagarcartao: 'planos', pago: 'planos' }[r] || r; };
+const atual = k => rotaAtual() === k ? 'aria-current="page"' : '';
+const grupoAtual = g => g.itens.some(x => x[0] === rotaAtual());
+const submenuHTML = g => `<div class="submenu" role="menu" aria-label="${g.rotulo}">${g.itens.map(x =>
+  `<a role="menuitem" href="#${x[0]}" ${atual(x[0])}>${ic(x[2], 20)}<span><b>${x[1]}</b><small>${x[3]}</small></span></a>`).join('')}</div>`;
+const fecharMenus = () => document.querySelectorAll('.menu-grupo.aberto,.submenu-celular.aberto').forEach(el => {
+  el.classList.remove('aberto'); el.querySelector('[data-menu-grupo]')?.setAttribute('aria-expanded', 'false');
+  if (el.classList.contains('submenu-celular')) document.querySelector(`[data-menu-grupo="cel-${el.dataset.painel}"]`)?.setAttribute('aria-expanded', 'false'); });
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-menu-grupo]');
+  if (b) { const painel = b.dataset.menuGrupo.startsWith('cel-')
+      ? document.querySelector(`.submenu-celular[data-painel="${b.dataset.menuGrupo.slice(4)}"]`)
+      : b.closest('.menu-grupo');
+    const abrir = painel && !painel.classList.contains('aberto');
+    fecharMenus();
+    if (abrir) { painel.classList.add('aberto'); b.setAttribute('aria-expanded', 'true'); }
+    return; }
+  if (e.target.closest('.submenu a,.submenu-celular a') || !e.target.closest('.menu-grupo,.submenu-celular')) fecharMenus();
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') fecharMenus(); });
+document.addEventListener('focusin', e => { if (!e.target.closest('.menu-grupo,.submenu-celular,[data-menu-grupo]')) fecharMenus(); });
 function moldura() {
   document.title = S.site.nome;
-  $('#topo').innerHTML = `<a class="marca" href="#inicio"><img src="img/logo-128.png" alt="" width="44" height="44"><span>${esc(S.site.nome)}</span></a><nav aria-label="Principal">${MENU.map(x => `<a href="#${x[0]}" ${atual(x[0])}>${x[1]}</a>`).join('')}</nav>` +
-    (S.eu ? (S.eu.admin ? `<a class="bt forte mini" href="#admin" ${atual('admin')}>Admin</a>` : `${S.eu.total ? '' : '<a class="bt sol mini" href="#planos">Assinar</a>'}`) + `<a class="avatar" href="#perfil" aria-label="Meu perfil" data-fp-eu data-inicial="${esc(S.eu.nome.trim()[0].toUpperCase())}">${BizuFoto.miolo(S.eu.nome, S.eu.foto)}</a>` : '<a class="bt liso mini" href="#entrar">Entrar</a><a class="bt forte mini criar" href="#cadastro">Criar conta</a>');
-  $('#abas').innerHTML = [...MENU.filter(x => ['inicio', 'questoes', 'aulas', 'editais'].includes(x[0])), ['menu', 'Menu', 'menu']].map(x => `<a href="#${x[0]}" ${atual(x[0])}>${ic(x[2], 22)}${x[1]}</a>`).join('');
+  const abaGrupo = g => `<div class="menu-grupo"><button type="button" class="menu-aba ${grupoAtual(g) ? 'ativa' : ''}" data-menu-grupo="${g.id}" aria-haspopup="true" aria-expanded="false">${g.rotulo}<span class="menu-seta" aria-hidden="true">▾</span></button>${submenuHTML(g)}</div>`;
+  $('#topo').innerHTML = `<a class="marca" href="#inicio" aria-label="${esc(S.site.nome)} — início"><img src="img/logo-128.png" alt="" width="44" height="44"><span>${esc(S.site.nome)}</span></a><nav aria-label="Principal">${MENU_GRUPOS.map(abaGrupo).join('')}<a class="menu-link" href="#ranking" ${atual('ranking')}>Ranking</a><a class="menu-link" href="#planos" ${atual('planos')}>Planos</a></nav>` +
+    (S.eu ? (S.eu.admin ? `<a class="bt forte mini" href="#admin" ${atual('admin')}>Admin</a>` : '') +
+      `<a class="perfil-topo" href="#perfil" ${atual('perfil')}><span class="avatar" data-fp-eu data-inicial="${esc(S.eu.nome.trim()[0].toUpperCase())}">${BizuFoto.miolo(S.eu.nome, S.eu.foto)}</span><span class="perfil-rotulo">Meu perfil</span></a>`
+      : `<a class="bt liso mini" href="#entrar" ${atual('entrar')}>Entrar</a><a class="bt forte mini criar" href="#cadastro" ${atual('cadastro')}>Criar conta</a>`);
+  // hover no desktop abre sem clique (toque/clique continua valendo)
+  if (matchMedia('(hover:hover) and (min-width:861px)').matches)
+    document.querySelectorAll('#topo .menu-grupo').forEach(g => {
+      g.addEventListener('mouseenter', () => { fecharMenus(); g.classList.add('aberto'); g.querySelector('[data-menu-grupo]').setAttribute('aria-expanded', 'true'); });
+      g.addEventListener('mouseleave', fecharMenus); });
+  const abaCel = g => `<button type="button" class="aba-cel ${grupoAtual(g) ? 'ativa' : ''}" data-menu-grupo="cel-${g.id}" aria-haspopup="true" aria-expanded="false">${ic(g.icone, 22)}${g.rotulo}</button>`;
+  $('#abas').innerHTML = MENU_GRUPOS.map(g => `<div class="submenu-celular" data-painel="${g.id}"><b>${g.rotulo}</b>${g.itens.map(x =>
+      `<a href="#${x[0]}" ${atual(x[0])}>${ic(x[2], 20)}<span><b>${x[1]}</b><small>${x[3]}</small></span></a>`).join('')}</div>`).join('') +
+    `<a href="#inicio" ${atual('inicio')}>${ic('casa', 22)}Início</a>${MENU_GRUPOS.map(abaCel).join('')}<a href="#ranking" ${atual('ranking')}>${ic('painel', 22)}Ranking</a><a href="#menu" ${atual('menu')}>${ic('menu', 22)}Menu</a>`;
   $('#rodape').innerHTML = `<div class="faixa"><div class="linha"><img src="img/logo-128.png" alt="" width="56" height="56"><p><b>${esc(S.site.nome)}</b><br>Vídeos e PDFs de terceiros pertencem aos seus autores. Confira sempre o edital oficial.${S.site.contato ? '<br>Contato: ' + esc(S.site.contato) : ''}</p></div><nav><a href="#questoes">Questões</a><a href="#bancas">Bancas anteriores</a><a href="#assistente">Assistente Caveira</a><a href="#simulado">Simulado cronometrado</a><a href="#revisao">Revisão de erradas</a><a href="#ranking">Ranking da semana</a><a href="#mapa">Meu Mapa</a><a href="#aulas">Aulas</a><a href="#editais">Editais</a><a href="#noticias">Notícias</a><a href="#planos">Planos</a><a href="#creditos">Créditos das fotos</a><a href="termos.html">Termos de Uso</a><a href="privacidade.html">Privacidade</a></nav></div>`;
 }
 
@@ -356,8 +405,18 @@ const telas = {
     const n = await api('noticia', { id }), img = n.imagem ? `<img src="${esc(n.imagem)}" alt="">` : foto(n.foto);
     return `<article class="faixa artigo"><a href="#noticias">Todas as notícias</a><h1>${esc(n.titulo)}</h1><p class="cinza">${quando(n.t)}</p>${img}${n.texto.split(/\n{2,}/).map(p => { const [a, ...r] = p.split('\n'); return a.startsWith('## ') ? `<h2>${esc(a.slice(3))}</h2>${r.length ? `<p>${esc(r.join('\n'))}</p>` : ''}` : `<p>${esc(p)}</p>`; }).join('')}${n.fonte ? `<a href="${esc(n.fonte)}" target="_blank" rel="noopener">Ver a fonte</a>` : ''}</article>`;
   },
-  menu() { const l = [['bancas', 'Bancas anteriores (Pro)', 'edital'], ['assistente', 'Assistente Caveira', 'estrela'], ['perfil', 'Meu perfil e cursos', 'pessoa'], ['simulados', 'Meus simulados', 'relogio'], ['perfil-favoritas', 'Questões favoritas', 'marca'], ['cadernos', 'Meus cadernos', 'lista'], ['painel', 'Meu desempenho', 'painel'], ['simulado', 'Novo simulado cronometrado', 'relogio'], ['revisao', 'Revisão de erradas', 'certo'], ['ranking', 'Ranking da semana', 'painel'], ['mapa', 'Meu Mapa', 'mapa'], ['noticias', 'Notícias', 'jornal'], ['planos', 'Planos', 'estrela'], ...(S.eu ? [] : [['entrar', 'Entrar ou criar conta', 'pessoa']])]; if (S.eu?.admin) l.unshift(['admin', 'Administração', 'cadeado']);
-    return `<section class="faixa"><h1>Menu</h1><div style="margin-top:14px">${l.map(x => `<a class="item grande" href="#${x[0]}">${ic(x[2], 24)}<b>${x[1]}</b>${ic('depois')}</a>`).join('')}</div></section>`; },
+  menu() { const secoes = [
+      ['Estudar', [...MENU_GRUPOS[0].itens.map(x => [x[0], x[1], x[2]]),
+        ['simulados', 'Meus simulados', 'relogio'], ['cadernos', 'Meus cadernos', 'lista'],
+        ['perfil-favoritas', 'Questões favoritas', 'marca'], ['painel', 'Meu desempenho', 'painel']]],
+      ['Concursos', MENU_GRUPOS[1].itens.map(x => [x[0], x[1], x[2]])],
+      ['Ranking', [['ranking', 'Ranking da semana', 'painel']]],
+      ['Planos', [['planos', 'Planos', 'estrela']]],
+      ['Minha conta', [...(S.eu?.admin ? [['admin', 'Administração', 'cadeado']] : []),
+        ['perfil', 'Meu perfil e cursos', 'pessoa'],
+        ...(S.eu ? [] : [['entrar', 'Entrar ou criar conta', 'pessoa']])]]];
+    return `<section class="faixa"><h1>Menu</h1>${secoes.map(([titulo, itens]) =>
+      `<h2 class="menu-secao">${titulo}</h2><div>${itens.map(x => `<a class="item grande" href="#${x[0]}">${ic(x[2], 24)}<b>${x[1]}</b>${ic('depois')}</a>`).join('')}</div>`).join('')}</section>`; },
   creditos() { return `<section class="faixa artigo"><h1>Créditos das fotos</h1><p>Fotos do Wikimedia Commons, recortadas para o site.</p>${K.creditos.map(c => `<div class="item"><b>${c[0]}</b><span>${c[1]}</span><span class="cinza peq">${c[2]}</span></div>`).join('')}</section>`; },
 
   async assistente() {
