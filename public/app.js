@@ -401,11 +401,11 @@ const telas = {
     for (const h of cav?.historico || []) { const p = h.pedido || {}, car = K.carreiras.find(c => c.id === p.carreira);
       itens.push({ quando: h.criadoEm, tipo: 'Caveira', titulo: h.titulo || 'Simulado Caveira',
         sub: [n1(h.total, 'questão', 'questões'), p.materias?.length ? p.materias.slice(0, 2).join(', ') + (p.materias.length > 2 ? '…' : '') : car?.nome, p.foco, p.banca, p.fonte === 'ia' ? '✨ IA' : '📚 banco'].filter(Boolean).join(' · '),
-        acao: h.cadernoId ? `<button class="sol mini" data-c="abrirCaderno" data-id="${esc(h.cadernoId)}" data-n="${esc(h.titulo || 'Simulado Caveira')}">Abrir</button><a class="bt mini" href="#caderno-${esc(h.cadernoId)}">Desempenho</a>` : '' }); }
-    if (cron?.aberto) itens.push({ quando: Date.now(), tipo: 'Cronometrado', titulo: cron.aberto.titulo || 'Simulado em andamento', sub: 'Em andamento — continue de onde parou', acao: '<a class="bt sol mini" href="#simulado">Continuar</a>' });
+        acao: `${h.cadernoId ? `<button class="sol mini" data-c="abrirCaderno" data-id="${esc(h.cadernoId)}" data-n="${esc(h.titulo || 'Simulado Caveira')}">Abrir</button><a class="bt mini" href="#caderno-${esc(h.cadernoId)}">Desempenho</a>` : ''}<button class="liso mini" data-c="cavExcluirSimulado" data-id="${esc(h.id)}" aria-label="Excluir ${esc(h.titulo || 'este simulado')}">Excluir</button>` }); }
+    if (cron?.aberto) itens.push({ quando: Date.now(), tipo: 'Cronometrado', titulo: cron.aberto.titulo || 'Simulado em andamento', sub: 'Em andamento — continue de onde parou', acao: `<a class="bt sol mini" href="#simulado">Continuar</a><button class="liso mini" data-c="cronExcluirSimulado" data-id="${esc(cron.aberto.id)}" data-aberto="1" aria-label="Excluir ${esc(cron.aberto.titulo || 'este simulado')}">Excluir</button>` });
     for (const h of cron?.historico || []) itens.push({ quando: h.entregueEm || h.criadoEm || 0, tipo: 'Cronometrado', titulo: h.titulo || 'Simulado cronometrado',
       sub: [`${h.certas || 0}/${h.total || 0} certas`, h.percentual != null ? h.percentual + '%' : '', h.nota != null ? 'nota ' + Number(h.nota).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) : '', h.situacao && h.situacao !== 'entregue' ? h.situacao : 'entregue'].filter(Boolean).join(' · '),
-      acao: '<a class="bt mini" href="#simulado">Ver</a>' });
+      acao: `<a class="bt mini" href="#simulado">Ver</a><button class="liso mini" data-c="cronExcluirSimulado" data-id="${esc(h.id)}" aria-label="Excluir ${esc(h.titulo || 'este simulado')}">Excluir</button>` });
     itens.sort((a, b) => (b.quando || 0) - (a.quando || 0));
     return `${casca('simulados')}<section class="faixa"><div class="cabeca"><div class="pilha"><h1>Meus simulados</h1><p class="cinza">Tudo num lugar só: os do Assistente Caveira e os cronometrados, do mais novo pro mais antigo.</p></div><div class="linha"><a class="bt sol" href="#assistente">Novo com o Caveira</a><a class="bt" href="#simulado">Novo cronometrado</a></div></div>
       ${itens.length ? `<div class="bloco">${itens.map(i => `<div class="item"><span><b>${esc(i.titulo)}</b> <span class="selo preto">${i.tipo}</span><br><span class="peq cinza">${i.quando ? quando(i.quando) + ' · ' : ''}${esc(i.sub)}</span></span>${i.acao}</div>`).join('')}</div>`
@@ -713,7 +713,7 @@ zoom: b => { leitor.zoom = Math.min(3, Math.max(1, leitor.zoom + +b.dataset.z));
     try {
       const r = await api('assistenteExcluirSimulado', { id: b.dataset.id });
       if (F.caderno && r.cadernoId === F.caderno) F = {};
-      CAV.status = await api('assistenteStatus');
+      if (CAV) CAV.status = await api('assistenteStatus');
       avisar('Simulado excluído');
       abrir();
     } catch (e) { b.disabled = false; throw e; }
@@ -726,6 +726,18 @@ zoom: b => { leitor.zoom = Math.min(3, Math.max(1, leitor.zoom + +b.dataset.z));
       const r = await api('assistenteExcluirSimulados');
       CAV.status = await api('assistenteStatus');
       avisar(r.excluidos ? `${n1(r.excluidos, 'simulado excluído', 'simulados excluídos')}` : 'Nenhum simulado para excluir');
+      abrir();
+    } catch (e) { b.disabled = false; throw e; }
+  },
+  async cronExcluirSimulado(b) {
+    const aberto = b.dataset.aberto === '1';
+    if (!confirm(aberto
+      ? 'Excluir este simulado em andamento? Você perde o progresso e as respostas salvas dele, e não dá pra desfazer. Excluir não devolve o simulado grátis da semana.'
+      : 'Excluir este simulado? Não dá pra desfazer. Ele sai da sua lista; suas respostas e seu desempenho continuam contando, e excluir não devolve o simulado grátis da semana.')) return;
+    b.disabled = true;
+    try {
+      await api('simuladoExcluir', { id: b.dataset.id });
+      avisar('Simulado excluído');
       abrir();
     } catch (e) { b.disabled = false; throw e; }
   },
