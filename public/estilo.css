@@ -472,3 +472,26 @@ code{background:var(--fundo);padding:3px 8px;border-radius:6px;overflow-wrap:any
 .met-comp-media{position:absolute;top:-3px;width:3px;height:18px;background:#fff;border-radius:2px;transform:translateX(-50%)}
 .met-falta{color:#ff9d8a}
 .met-acima{color:var(--amarelo)}
+
+/* ranking semanal (ranking.js): top 3 caveira em preto/amarelo */
+.rk-lista{display:grid;gap:8px}
+.rk-linha{display:flex;align-items:center;gap:12px;border:1.5px solid var(--linha);border-radius:14px;padding:10px 14px;background:var(--papel)}
+.rk-linha .avatar{margin:0}
+.rk-pos{min-width:52px;display:flex;align-items:center;gap:6px;font-weight:800;font-size:18px}
+.rk-nome{flex:1;display:grid;min-width:0}
+.rk-nome b{overflow-wrap:anywhere}
+.rk-nome small{color:var(--cinza);font-size:13px}
+.rk-certas{text-align:right;display:grid}
+.rk-certas b{font-size:24px;line-height:1}
+.rk-certas small{color:var(--cinza);font-size:12px}
+.rk-top{background:var(--tinta);color:#fff;border-color:var(--tinta);padding:14px}
+.rk-top .rk-nome small,.rk-top .rk-certas small{color:#d8d2c2}
+.rk-top-1{box-shadow:5px 5px 0 var(--amarelo)}
+.rk-top-1 .rk-certas b{color:var(--amarelo);font-size:32px}
+.rk-top-2 .rk-certas b,.rk-top-3 .rk-certas b{font-size:28px}
+.rk-voce{outline:3px solid var(--amarelo);outline-offset:-3px}
+.rk-voce-tag{font-size:12px;font-weight:800;background:var(--amarelo);color:var(--tinta);border-radius:6px;padding:1px 7px;white-space:nowrap}
+.rk-pro{background:var(--amarelo);color:var(--tinta)}
+.rk-sua{margin-bottom:22px}
+.rk-sua .rk-linha{margin-top:12px}
+@media(max-width:600px){.rk-pos{min-width:44px;font-size:16px}.rk-linha{gap:9px;padding:10px}.rk-certas b{font-size:20px}.rk-top-1 .rk-certas b{font-size:26px}}

@@ -353,6 +353,10 @@ async function api(acao, corpo = {}) {
     // aparelho (trava anti-compartilhamento), plano e cota no servidor.
     if (acao === 'metodoResumo') return rpcNome('metodo_resumo', {});
     if (acao === 'revisaoTopicos') return rpcNome('revisao_topicos', {});
+    // Ranking semanal (migration-ranking-semanal.sql): vitrine aberta
+    // (anon), opt-out so do proprio aluno logado.
+    if (acao === 'rankingSemanal') return rpcNome('ranking_semanal', {});
+    if (acao === 'rankingOcultar') return rpcNome('ranking_definir_oculto', { p_oculto: !!corpo.oculto });
     if (acao === 'revisaoFilaTopico') return rpcNome('revisao_fila_topico',
       { p_materia: corpo.materia || '', p_assunto: corpo.assunto || null, p_limite: corpo.limite ?? null });
     if (acao === 'desempenho') return rpcNome('desempenho_periodo', { p_dias: corpo.dias ?? 30 });
