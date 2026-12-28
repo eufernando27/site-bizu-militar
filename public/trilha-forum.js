@@ -128,7 +128,8 @@
     return cabeca('Trilha Bizurada', 'trilha',
       'Nada de ficar perdido no edital: a trilha monta <b>o que estudar ' +
       'em cada dia</b>, na ordem certa, até fechar o conteúdo do seu ' +
-      'concurso. Você só abre, resolve e marca o dia como feito.', 'Pro') +
+      'concurso. Você lê o resumo, resolve as questões e marca o dia ' +
+      'como feito pra desbloquear o próximo.', 'Pro') +
       '<section class="faixa"><div class="pilha" style="gap:22px">' +
       '<div class="tf-exemplos">' + exemplos.map(function (e) {
         return '<article class="caixa tf-exemplo">' +
@@ -139,8 +140,10 @@
       '<div class="caixa"><h2>Como funciona</h2><ul class="tf-lista">' +
       '<li><b>Dia a dia ordenado:</b> cada dia junta as matérias e os ' +
       'assuntos certos, sem você precisar montar cronograma.</li>' +
-      '<li><b>Resolver direto:</b> cada bloco abre as questões daquele ' +
-      'assunto, já filtradas.</li>' +
+      '<li><b>Resumo + questões:</b> cada bloco traz um resumo em texto ' +
+      'pra estudar e revisar, e abre as questões daquele assunto.</li>' +
+      '<li><b>Sem pular etapas:</b> o dia seguinte só desbloqueia ' +
+      'quando você termina o dia atual.</li>' +
       '<li><b>Edital verticalizado:</b> o edital inteiro do curso ao ' +
       'lado, com o assunto feito riscado conforme você avança.</li>' +
       '<li><b>Progresso e sequência:</b> veja quantos dias já fechou e ' +
@@ -170,9 +173,25 @@
       'curso. Troque quando quiser: os dias e o edital mudam junto.</p></div>';
   }
 
+  function resumoHTML(b) {
+    var r = b.resumo;
+    if (!r || !r.conceito) return '';
+    return '<details class="tf-resumo"><summary>' +
+      ic('edital', 16) + 'Resumo pra estudar e revisar' +
+      (r.generico ? ' <span class="selo">geral da matéria</span>' : '') +
+      '</summary><div class="tf-resumo-corpo">' +
+      '<p>' + esc(r.conceito) + '</p>' +
+      (r.bizu ? '<p class="tf-bizu"><b>Bizu:</b> ' + esc(r.bizu) + '</p>' : '') +
+      (r.pegadinha
+        ? '<p class="tf-pegadinha"><b>Pegadinha:</b> ' + esc(r.pegadinha) +
+          '</p>' : '') +
+      '</div></details>';
+  }
+
   function blocoHTML(b) {
     var questoes = Number(b.questoes) || 0;
-    return '<div class="tf-bloco"><div class="tf-bloco-texto">' +
+    return '<div class="tf-bloco"><div class="tf-bloco-topo">' +
+      '<div class="tf-bloco-texto">' +
       '<b>' + esc(b.materia) + '</b>' +
       (b.assunto ? '<span>' + esc(b.assunto) + '</span>' : '') +
       '<small class="cinza">' +
@@ -181,28 +200,46 @@
       (questoes
         ? '<button class="sol mini" data-tf="resolver" data-materia="' +
           esc(b.materia) + '" data-assunto="' + esc(b.assunto || '') +
-          '">Resolver</button>'
+          '">Resolver questões</button>'
         : '') +
-      '</div>';
+      '</div>' + resumoHTML(b) + '</div>';
   }
 
   function diaHTML(d, proximoDia) {
     var proximo = proximoDia != null && Number(d.dia) === Number(proximoDia);
-    return '<article class="caixa tf-dia' + (d.feito ? ' tf-dia-feito' : '') +
-      (proximo ? ' tf-dia-proximo' : '') + '" id="tf-dia-' + esc(d.dia) + '">' +
-      '<div class="tf-dia-cabeca"><h3>Dia ' + esc(d.dia) + '</h3>' +
+    var bloqueado = !!d.bloqueado && !d.feito;
+    var cabecaDia = '<div class="tf-dia-cabeca"><h3>Dia ' + esc(d.dia) +
+      '</h3>' +
       (d.ciclo != null && d.ciclo !== ''
         ? '<span class="selo">Ciclo ' + esc(d.ciclo) + '</span>' : '') +
-      (proximo ? '<span class="selo preto">Seu próximo dia</span>' : '') +
+      (proximo ? '<span class="selo preto">Seu dia de hoje</span>' : '') +
       (d.feito ? '<span class="selo tf-selo-feito">' + ic('certo', 14) +
         'Feito</span>' : '') +
-      '</div>' +
+      (bloqueado ? '<span class="selo">' + ic('cadeado', 14) +
+        'Bloqueado</span>' : '') +
+      '</div>';
+    if (bloqueado) {
+      // servidor nem manda os blocos do dia futuro: só o cadeado
+      return '<article class="caixa tf-dia tf-dia-bloqueado" id="tf-dia-' +
+        esc(d.dia) + '">' + cabecaDia +
+        '<p class="tf-bloqueio">' + ic('cadeado', 18) +
+        '<span>Termine o <b>Dia ' + esc(proximoDia) + '</b> pra ' +
+        'desbloquear este dia. Sem pular etapas: resumo e questões ' +
+        'abrem na ordem.</span></p></article>';
+    }
+    return '<article class="caixa tf-dia' + (d.feito ? ' tf-dia-feito' : '') +
+      (proximo ? ' tf-dia-proximo' : '') + '" id="tf-dia-' + esc(d.dia) + '">' +
+      cabecaDia +
+      '<p class="peq cinza tf-dia-dica">Leia o resumo de cada bloco, ' +
+      'depois resolva as questões. Terminou os dois blocos? Marque o ' +
+      'dia como feito pra desbloquear o próximo.</p>' +
       '<div class="tf-blocos">' +
       (d.blocos || []).map(blocoHTML).join('') + '</div>' +
       '<button class="' + (d.feito ? 'mini' : 'forte mini') +
       '" data-tf="marcar-dia" data-dia="' + esc(d.dia) +
       '" aria-pressed="' + !!d.feito + '">' +
-      (d.feito ? 'Feito — toque pra desmarcar' : 'Marcar dia como feito') +
+      (d.feito ? 'Feito — toque pra desmarcar'
+               : 'Terminei — marcar dia como feito') +
       '</button></article>';
   }
 
@@ -238,7 +275,7 @@
     var sub = curso
       ? 'Sua trilha de <b>' + esc([curso.nome, curso.cargo].filter(Boolean)
           .join(' — ')) + '</b>: abra o dia, resolva os blocos e marque ' +
-        'como feito. Bizu de quem estuda todo dia. 💀'
+        'como feito pra desbloquear o próximo. Bizu de quem estuda todo dia. 💀'
       : 'Escolha seu concurso e a trilha monta <b>o que estudar em cada ' +
         'dia</b>, na ordem do edital.';
     var html = cabeca('Trilha Bizurada', 'trilha', sub, 'Pro') +
@@ -754,7 +791,7 @@
         var novo = document.querySelector(
           '[data-tf="marcar-dia"][data-dia="' + dia + '"]');
         if (novo && novo.focus) novo.focus({ preventScroll: true });
-        avisar(feito ? 'Dia ' + dia + ' feito. Boa! 💀'
+        avisar(feito ? 'Dia ' + dia + ' feito — próximo dia desbloqueado! 💀'
                      : 'Dia ' + dia + ' desmarcado.');
       } catch (e) {
         if (g !== geracao || !naRota('trilha')) return;

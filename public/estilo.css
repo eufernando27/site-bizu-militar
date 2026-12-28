@@ -626,8 +626,20 @@ code{background:var(--fundo);padding:3px 8px;border-radius:6px;overflow-wrap:any
 .tf-dia-feito .tf-bloco-texto b,.tf-dia-feito .tf-bloco-texto span{color:var(--cinza)}
 .tf-selo-feito{background:var(--certo-claro);color:#14532d}
 .tf-blocos{display:grid;gap:10px}
-.tf-bloco{display:flex;align-items:center;gap:14px;border:1.5px solid var(--linha);border-radius:12px;padding:12px 14px;background:var(--papel)}
+.tf-bloco{display:grid;gap:10px;border:1.5px solid var(--linha);border-radius:12px;padding:12px 14px;background:var(--papel)}
+.tf-bloco-topo{display:flex;align-items:center;gap:14px}
 .tf-bloco-texto{flex:1;display:grid;gap:1px;min-width:0}
+.tf-dia-dica{margin:0}
+.tf-dia-bloqueado{background:var(--fundo);border-style:dashed}
+.tf-dia-bloqueado h3{color:var(--cinza)}
+.tf-bloqueio{display:flex;gap:10px;align-items:flex-start;margin:0;color:var(--cinza)}
+.tf-bloqueio svg{flex:none;margin-top:2px}
+.tf-resumo{border-top:1.5px dashed var(--linha);padding-top:10px}
+.tf-resumo summary{cursor:pointer;font-weight:700;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tf-resumo-corpo{display:grid;gap:8px;margin-top:10px;max-width:72ch}
+.tf-resumo-corpo p{margin:0;line-height:1.55;overflow-wrap:anywhere}
+.tf-bizu{background:var(--amarelo-claro);border-radius:10px;padding:9px 12px}
+.tf-pegadinha{background:var(--errado-claro);border-radius:10px;padding:9px 12px}
 .tf-bloco-texto b,.tf-bloco-texto span{overflow-wrap:anywhere}
 .tf-edital{display:grid;gap:6px;max-height:calc(100vh - 110px);overflow-y:auto}
 .tf-edital h2{margin:0}
