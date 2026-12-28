@@ -127,9 +127,10 @@
         'Ver o plano Pro</a>';
     return cabeca('Trilha Bizurada', 'trilha',
       'Nada de ficar perdido no edital: a trilha monta <b>o que estudar ' +
-      'em cada dia</b>, na ordem certa, até fechar o conteúdo do seu ' +
-      'concurso. Você lê o resumo, resolve as questões e marca o dia ' +
-      'como feito pra desbloquear o próximo.', 'Pro') +
+      'em cada dia</b>, na ordem certa, em <b>90 dias</b> até fechar o ' +
+      'edital do seu concurso. Cada dia traz a <b>apostila completa</b> ' +
+      'do assunto, vídeos do banco e questões — terminou, o próximo ' +
+      'dia desbloqueia.', 'Pro') +
       '<section class="faixa"><div class="pilha" style="gap:22px">' +
       '<div class="tf-exemplos">' + exemplos.map(function (e) {
         return '<article class="caixa tf-exemplo">' +
@@ -140,10 +141,13 @@
       '<div class="caixa"><h2>Como funciona</h2><ul class="tf-lista">' +
       '<li><b>Dia a dia ordenado:</b> cada dia junta as matérias e os ' +
       'assuntos certos, sem você precisar montar cronograma.</li>' +
-      '<li><b>Resumo + questões:</b> cada bloco traz um resumo em texto ' +
-      'pra estudar e revisar, e abre as questões daquele assunto.</li>' +
-      '<li><b>Sem pular etapas:</b> o dia seguinte só desbloqueia ' +
-      'quando você termina o dia atual.</li>' +
+      '<li><b>Apostila completa do dia:</b> teoria aprofundada em ' +
+      'cards, exemplos, bizus, pegadinhas, mini-teste e vídeos do ' +
+      'banco — depois, as questões daquele assunto.</li>' +
+      '<li><b>90 dias, sem pular etapas:</b> o dia seguinte só ' +
+      'desbloqueia quando você termina o atual, e o máximo são ' +
+      '<b>2 dias da trilha por dia</b> — quem tem tempo adianta, ' +
+      'sem atropelar.</li>' +
       '<li><b>Edital verticalizado:</b> o edital inteiro do curso ao ' +
       'lado, com o assunto feito riscado conforme você avança.</li>' +
       '<li><b>Progresso e sequência:</b> veja quantos dias já fechou e ' +
@@ -173,36 +177,100 @@
       'curso. Troque quando quiser: os dias e o edital mudam junto.</p></div>';
   }
 
-  function resumoHTML(b) {
-    var r = b.resumo;
-    if (!r || !r.conceito) return '';
-    return '<details class="tf-resumo"><summary>' +
-      ic('edital', 16) + 'Resumo pra estudar e revisar' +
-      (r.generico ? ' <span class="selo">geral da matéria</span>' : '') +
-      '</summary><div class="tf-resumo-corpo">' +
-      '<p>' + esc(r.conceito) + '</p>' +
-      (r.bizu ? '<p class="tf-bizu"><b>Bizu:</b> ' + esc(r.bizu) + '</p>' : '') +
-      (r.pegadinha
-        ? '<p class="tf-pegadinha"><b>Pegadinha:</b> ' + esc(r.pegadinha) +
-          '</p>' : '') +
-      '</div></details>';
-  }
-
-  function blocoHTML(b) {
-    var questoes = Number(b.questoes) || 0;
-    return '<div class="tf-bloco"><div class="tf-bloco-topo">' +
-      '<div class="tf-bloco-texto">' +
-      '<b>' + esc(b.materia) + '</b>' +
-      (b.assunto ? '<span>' + esc(b.assunto) + '</span>' : '') +
-      '<small class="cinza">' +
-      (questoes ? n1(questoes, 'questão', 'questões')
-                : 'sem questões neste assunto ainda') + '</small></div>' +
+  var NIVEL = { 1: 'Teoria completa', 2: 'Aprofundamento', 3: 'Revisão' };
+  function topicoLinhaHTML(materia, t) {
+    var questoes = Number(t.questoes) || 0;
+    return '<div class="tf-topico-linha"><span><b>' + esc(t.titulo) +
+      '</b><small class="cinza">' +
+      (questoes ? n1(questoes, 'questão', 'questões') + ' no banco'
+                : 'apostila completa, questões em breve') +
+      '</small></span>' +
       (questoes
         ? '<button class="sol mini" data-tf="resolver" data-materia="' +
-          esc(b.materia) + '" data-assunto="' + esc(b.assunto || '') +
-          '">Resolver questões</button>'
-        : '') +
-      '</div>' + resumoHTML(b) + '</div>';
+          esc(materia) + '" data-assunto="' + esc(t.assunto || '') +
+          '">Resolver questões</button>' : '') + '</div>';
+  }
+  function blocoHTML(b) {
+    return '<div class="tf-bloco"><div class="tf-bloco-topo">' +
+      '<div class="tf-bloco-texto"><b>' + esc(b.materia) + '</b>' +
+      '<small class="cinza">' + esc(NIVEL[b.nivel] || NIVEL[1]) +
+      ' · apostila + questões</small></div></div>' +
+      '<div class="tf-topicos">' +
+      (b.topicos || []).map(function (t) {
+        return topicoLinhaHTML(b.materia, t);
+      }).join('') + '</div></div>';
+  }
+  function listaHTML(itens, classe) {
+    if (!itens || !itens.length) return '';
+    return '<ul class="' + classe + '">' + itens.map(function (i) {
+      return '<li>' + esc(i) + '</li>';
+    }).join('') + '</ul>';
+  }
+  function apostilaTopicoHTML(materia, t) {
+    var a = t.apostila;
+    var cabecaTopico = '<div class="tf-ap-cabeca"><h4>' + esc(t.titulo) +
+      '</h4>' + (Number(t.questoes)
+        ? '<button class="sol mini" data-tf="resolver" data-materia="' +
+          esc(materia) + '" data-assunto="' + esc(t.assunto || '') +
+          '">Resolver questões deste assunto</button>' : '') + '</div>';
+    if (!a) {
+      return '<article class="tf-apostila">' + cabecaTopico +
+        '<p class="cinza">A apostila deste assunto está sendo preparada. ' +
+        'Enquanto isso, resolva as questões e veja as aulas da matéria.</p>' +
+        aulasHTML(t) + '</article>';
+    }
+    return '<article class="tf-apostila">' + cabecaTopico +
+      '<div class="tf-cards">' +
+      '<section class="tf-card tf-card-obj"><h5>Você vai dominar</h5>' +
+      listaHTML(a.objetivos, 'tf-ap-lista') + '</section>' +
+      (a.teoria || []).map(function (sec) {
+        return '<section class="tf-card"><h5>' + esc(sec.titulo) +
+          '</h5><p>' + esc(sec.texto) + '</p></section>';
+      }).join('') +
+      (a.exemplos && a.exemplos.length
+        ? '<section class="tf-card tf-card-ex"><h5>Exemplos resolvidos</h5>' +
+          a.exemplos.map(function (e) {
+            return '<p><b>' + esc(e.exemplo) + '</b><br>' +
+              esc(e.explicacao) + '</p>';
+          }).join('') + '</section>' : '') +
+      '<section class="tf-card tf-card-bizu"><h5>Bizus da banca</h5>' +
+      listaHTML(a.bizus, 'tf-ap-lista') + '</section>' +
+      '<section class="tf-card tf-card-peg"><h5>Pegadinhas</h5>' +
+      listaHTML(a.pegadinhas, 'tf-ap-lista') + '</section>' +
+      (a.aprofundamento
+        ? '<section class="tf-card"><h5>Aprofundamento</h5><p>' +
+          esc(a.aprofundamento) + '</p></section>' : '') +
+      (a.miniTeste && a.miniTeste.length
+        ? '<section class="tf-card tf-card-teste"><h5>Mini-teste</h5>' +
+          a.miniTeste.map(function (q, i) {
+            return '<details class="tf-mini"><summary>' + (i + 1) + '. ' +
+              esc(q.pergunta) + '</summary><p><b>Resposta:</b> ' +
+              esc(q.resposta) + '</p><p class="cinza">' +
+              esc(q.explicacao) + '</p></details>';
+          }).join('') + '</section>' : '') +
+      '</div>' + aulasHTML(t) + '</article>';
+  }
+  function aulasHTML(t) {
+    if (!t.aulas || !t.aulas.length) return '';
+    var rotulo = { video: 'Vídeo', pdf: 'PDF', lei: 'Texto da lei' };
+    return '<div class="tf-aulas"><h5>Do banco do site</h5>' +
+      t.aulas.map(function (au) {
+        return '<a class="tf-aula" href="#aula-' + esc(au.id) + '">' +
+          ic(au.tipo === 'video' ? 'toca' : 'edital', 18) +
+          '<span><b>' + esc(au.titulo) + '</b><small class="cinza">' +
+          esc(rotulo[au.tipo] || au.tipo || 'Aula') +
+          (au.autor ? ' · ' + esc(au.autor) : '') + '</small></span></a>';
+      }).join('') + '</div>';
+  }
+  function apostilaDiaHTML(dados) {
+    return (dados.blocos || []).map(function (b) {
+      return '<div class="tf-ap-bloco"><h4 class="tf-ap-materia">' +
+        esc(b.materia) + ' <span class="selo">' +
+        esc(NIVEL[b.nivel] || NIVEL[1]) + '</span></h4>' +
+        (b.topicos || []).map(function (t) {
+          return apostilaTopicoHTML(b.materia, t);
+        }).join('') + '</div>';
+    }).join('');
   }
 
   function diaHTML(d, proximoDia) {
@@ -210,8 +278,7 @@
     var bloqueado = !!d.bloqueado && !d.feito;
     var cabecaDia = '<div class="tf-dia-cabeca"><h3>Dia ' + esc(d.dia) +
       '</h3>' +
-      (d.ciclo != null && d.ciclo !== ''
-        ? '<span class="selo">Ciclo ' + esc(d.ciclo) + '</span>' : '') +
+      (d.fase ? '<span class="selo">' + esc(d.fase) + '</span>' : '') +
       (proximo ? '<span class="selo preto">Seu dia de hoje</span>' : '') +
       (d.feito ? '<span class="selo tf-selo-feito">' + ic('certo', 14) +
         'Feito</span>' : '') +
@@ -223,18 +290,28 @@
       return '<article class="caixa tf-dia tf-dia-bloqueado" id="tf-dia-' +
         esc(d.dia) + '">' + cabecaDia +
         '<p class="tf-bloqueio">' + ic('cadeado', 18) +
-        '<span>Termine o <b>Dia ' + esc(proximoDia) + '</b> pra ' +
-        'desbloquear este dia. Sem pular etapas: resumo e questões ' +
-        'abrem na ordem.</span></p></article>';
+        (d.motivoBloqueio === 'limite-dia'
+          ? '<span>Você já fechou <b>2 dias da trilha hoje</b> — o ' +
+            'máximo por dia, pra fixar de verdade. Amanhã este dia ' +
+            'abre.</span>'
+          : '<span>Termine o <b>Dia ' + esc(proximoDia) + '</b> pra ' +
+            'desbloquear este dia. Sem pular etapas: apostila e ' +
+            'questões abrem na ordem.</span>') +
+        '</p></article>';
     }
     return '<article class="caixa tf-dia' + (d.feito ? ' tf-dia-feito' : '') +
       (proximo ? ' tf-dia-proximo' : '') + '" id="tf-dia-' + esc(d.dia) + '">' +
       cabecaDia +
-      '<p class="peq cinza tf-dia-dica">Leia o resumo de cada bloco, ' +
-      'depois resolva as questões. Terminou os dois blocos? Marque o ' +
-      'dia como feito pra desbloquear o próximo.</p>' +
+      '<p class="peq cinza tf-dia-dica">Estude a apostila completa ' +
+      'do dia, veja os vídeos do banco e resolva as questões de cada ' +
+      'assunto. Terminou? Marque o dia como feito pra desbloquear o ' +
+      'próximo (máximo de 2 dias da trilha por dia).</p>' +
       '<div class="tf-blocos">' +
       (d.blocos || []).map(blocoHTML).join('') + '</div>' +
+      '<div class="tf-apostila-dia" id="tf-apostila-' + esc(d.dia) + '">' +
+      '<button class="forte mini" data-tf="apostila" data-dia="' +
+      esc(d.dia) + '" aria-expanded="false">' + ic('edital', 16) +
+      'Abrir apostila completa do Dia ' + esc(d.dia) + '</button></div>' +
       '<button class="' + (d.feito ? 'mini' : 'forte mini') +
       '" data-tf="marcar-dia" data-dia="' + esc(d.dia) +
       '" aria-pressed="' + !!d.feito + '">' +
@@ -275,7 +352,8 @@
     var sub = curso
       ? 'Sua trilha de <b>' + esc([curso.nome, curso.cargo].filter(Boolean)
           .join(' — ')) + '</b>: abra o dia, resolva os blocos e marque ' +
-        'como feito pra desbloquear o próximo. Bizu de quem estuda todo dia. 💀'
+        'como feito pra desbloquear o próximo — até 2 dias da trilha por ' +
+        'dia. Bizu de quem estuda todo dia. 💀'
       : 'Escolha seu concurso e a trilha monta <b>o que estudar em cada ' +
         'dia</b>, na ordem do edital.';
     var html = cabeca('Trilha Bizurada', 'trilha', sub, 'Pro') +
@@ -312,7 +390,8 @@
       '<div><b>' + percentual + '%</b>da trilha</div>' +
       '<div><b>' + sequencia + '</b>' +
       (sequencia === 1 ? 'dia de sequência' : 'dias de sequência') +
-      '</div></div>' +
+      '</div><div><b>' + (Number(prog.feitosHoje) || 0) + '/2</b>' +
+      'dias da trilha hoje</div></div>' +
       '<div class="tf-pista" role="progressbar" aria-valuenow="' + percentual +
       '" aria-valuemin="0" aria-valuemax="100" aria-label="Progresso da trilha">' +
       '<i style="width:' + percentual + '%"></i></div>' +
@@ -752,6 +831,37 @@
       }
       return;
     }
+    if (acao === 'apostila') {
+      var caixa = document.getElementById('tf-apostila-' + b.dataset.dia);
+      if (!caixa) return;
+      if (caixa.dataset.aberta) {
+        caixa.querySelector('.tf-ap-corpo').hidden =
+          !caixa.querySelector('.tf-ap-corpo').hidden;
+        b.setAttribute('aria-expanded',
+          String(!caixa.querySelector('.tf-ap-corpo').hidden));
+        return;
+      }
+      b.disabled = true;
+      b.textContent = 'Abrindo a apostila…';
+      try {
+        var concursoAp = trilha.dados && trilha.dados.curso
+          ? trilha.dados.curso.id : null;
+        var rAp = await ctx.api('trilhaApostila',
+          { concurso: concursoAp, dia: Number(b.dataset.dia) });
+        caixa.dataset.aberta = '1';
+        caixa.insertAdjacentHTML('beforeend',
+          '<div class="tf-ap-corpo">' + apostilaDiaHTML(rAp || {}) + '</div>');
+        b.disabled = false;
+        b.innerHTML = ic('edital', 16) + 'Apostila do Dia ' +
+          esc(b.dataset.dia) + ' — toque pra fechar/abrir';
+        b.setAttribute('aria-expanded', 'true');
+      } catch (e) {
+        b.disabled = false;
+        b.textContent = 'Abrir apostila completa do Dia ' + b.dataset.dia;
+        avisar(erroMsg(e, 'Não deu pra abrir a apostila agora.'));
+      }
+      return;
+    }
     if (acao === 'aba') {
       trilha.aba = b.dataset.aba === 'edital' ? 'edital' : 'dias';
       var grade = document.querySelector('.tf-grade');
@@ -791,7 +901,7 @@
         var novo = document.querySelector(
           '[data-tf="marcar-dia"][data-dia="' + dia + '"]');
         if (novo && novo.focus) novo.focus({ preventScroll: true });
-        avisar(feito ? 'Dia ' + dia + ' feito — próximo dia desbloqueado! 💀'
+        avisar(feito ? 'Dia ' + dia + ' feito! 💀'
                      : 'Dia ' + dia + ' desmarcado.');
       } catch (e) {
         if (g !== geracao || !naRota('trilha')) return;
@@ -916,7 +1026,7 @@
       var b = e.target.closest && e.target.closest('[data-tf]');
       if (!b || b.disabled || !ctx) return;
       var acao = b.dataset.tf;
-      if (['resolver', 'aba', 'ir-proximo', 'trilha-retry', 'marcar-dia']
+      if (['resolver', 'apostila', 'aba', 'ir-proximo', 'trilha-retry', 'marcar-dia']
           .indexOf(acao) >= 0) {
         acaoTrilha(b);
       } else {
@@ -1001,6 +1111,7 @@
     _ctx: function (c) { ctx = c; },
     _teste: {
       vitrineTrilhaHTML: vitrineTrilhaHTML,
+      apostilaDiaHTML: apostilaDiaHTML,
       trilhaHTML: trilhaHTML,
       vitrineForumHTML: vitrineForumHTML,
       forumListaHTML: forumListaHTML,

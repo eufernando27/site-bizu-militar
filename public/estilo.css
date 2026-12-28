@@ -680,6 +680,32 @@ code{background:var(--fundo);padding:3px 8px;border-radius:6px;overflow-wrap:any
 .tf-denuncias h2{margin:0}
 .tf-denuncia{display:grid;gap:6px;border-top:1.5px solid var(--linha);padding-top:12px;justify-items:start}
 .tf-denuncia p{margin:0}
+.tf-topico-linha{display:flex;align-items:center;gap:12px;padding:9px 0;border-top:1.5px dashed var(--linha)}
+.tf-topico-linha>span{flex:1;display:grid;min-width:0}
+.tf-apostila-dia{display:grid;gap:14px;justify-items:start}
+.tf-ap-corpo{display:grid;gap:22px;width:100%}
+.tf-ap-bloco{display:grid;gap:14px}
+.tf-ap-materia{margin:0;font-size:19px;display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.tf-apostila{display:grid;gap:12px;border:1.5px solid var(--tinta);border-radius:16px;padding:16px;background:var(--papel);box-shadow:6px 6px 0 var(--amarelo)}
+.tf-ap-cabeca{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.tf-ap-cabeca h4{margin:0;flex:1;font-size:20px;min-width:min(240px,100%)}
+.tf-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:12px}
+.tf-card{border:1.5px solid var(--linha);border-radius:12px;padding:13px 15px;background:var(--fundo);display:grid;gap:8px;align-content:start}
+.tf-card h5{margin:0;font-size:15px;text-transform:uppercase;letter-spacing:.04em}
+.tf-card p{margin:0;line-height:1.6;overflow-wrap:anywhere}
+.tf-card-obj{background:var(--amarelo-claro);border-color:var(--amarelo)}
+.tf-card-bizu{background:var(--certo-claro)}
+.tf-card-peg{background:var(--errado-claro)}
+.tf-card-teste{grid-column:1/-1}
+.tf-ap-lista{margin:0;padding-left:19px;display:grid;gap:6px;line-height:1.5}
+.tf-mini{border-top:1.5px dashed var(--linha);padding-top:9px}
+.tf-mini summary{cursor:pointer;font-weight:600;line-height:1.5}
+.tf-mini p{margin:8px 0 0;line-height:1.55}
+.tf-aulas{display:grid;gap:8px}
+.tf-aulas h5{margin:0;font-size:15px;text-transform:uppercase;letter-spacing:.04em}
+.tf-aula{display:flex;align-items:center;gap:11px;border:1.5px solid var(--linha);border-radius:12px;padding:10px 13px;text-decoration:none;color:inherit;background:var(--fundo)}
+.tf-aula:hover{background:var(--amarelo-claro)}
+.tf-aula>span{display:grid;min-width:0}
 @media(max-width:900px){
   .tf-grade{grid-template-columns:minmax(0,1fr)}
   .tf-lado{position:static}

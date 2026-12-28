@@ -407,6 +407,7 @@ async function api(acao, corpo = {}) {
     // só {pro:false,bloqueado:true} da trilha, sem os dados.
     if (acao === 'trilhaObter') return rpcNome('trilha_obter', { p_concurso: corpo.concurso ?? null });
     if (acao === 'trilhaEscolher') return rpcNome('trilha_escolher', { p_concurso: corpo.concurso ?? null });
+    if (acao === 'trilhaApostila') return rpcNome('trilha_apostila', { p_concurso: corpo.concurso ?? null, p_dia: corpo.dia });
     if (acao === 'trilhaMarcarDia') return rpcNome('trilha_marcar_dia', { p_concurso: corpo.concurso ?? null, p_dia: corpo.dia, p_feito: !!corpo.feito });
     if (acao === 'forumListar') return rpcNome('forum_listar', { p_categoria: corpo.categoria ?? null });
     if (acao === 'forumTopico') return rpcNome('forum_topico', { p_id: corpo.id });
