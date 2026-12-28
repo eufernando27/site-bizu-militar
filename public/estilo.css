@@ -567,3 +567,22 @@ code{background:var(--fundo);padding:3px 8px;border-radius:6px;overflow-wrap:any
   #abas .submenu-celular a span{display:grid;line-height:1.25}
   #abas .submenu-celular a small{color:var(--cinza);font-size:13px;font-weight:500}
 }
+
+/* Celular: sem abas no topo (a barra inferior já navega) — fica logo + conta.
+   A regra do menu repaginado (#topo nav{display:flex}) vinha depois e anulava
+   o display:none antigo, sobrepondo tudo no celular. */
+@media(max-width:1100px){
+  #topo .menu-link,#topo .menu-aba{padding:8px 9px;font-size:14px}
+  .perfil-rotulo{display:none}
+  .perfil-topo{padding:4px}
+}
+@media(max-width:860px){
+  #topo nav{display:none}
+  #topo{gap:8px}
+}
+@media(max-width:480px){
+  #topo{padding-inline:12px}
+  .marca{font-size:16px;gap:6px}
+  .marca img{width:34px;height:34px}
+  #topo .bt{padding-inline:9px;font-size:14px}
+}
