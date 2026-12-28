@@ -7,6 +7,8 @@
    Visitante vê a vitrine (top 50) com convite pra criar conta;
    logado vê a própria posição mesmo fora do top 50 e pode ocultar
    o nome (vira "Aluno oculto" pros outros; opt-out também na Conta).
+   Na página inicial entra a versão compacta (compacto/compactoHTML)
+   no lugar da caixa de questão de exemplo, pra visitante e logado.
    Integração: app.js passa { S, api, esc, ic, n1, avisar }.
    Botões próprios usam data-ranking="acao" (data-c é do app.js). */
 (function () {
@@ -128,6 +130,63 @@
     return telaHTML(r, c);
   }
 
+  /* Versão compacta pra página inicial (visitante no hero, logado no
+     painel — no lugar da caixa de questão de exemplo/questão do dia):
+     top N com top 3 em destaque, sua posição se logado, ver completo
+     (#ranking) e CTA de criar conta pra visitante. A aba Ranking
+     continua existindo com o top 50 e o opt-out. */
+  function compactoHTML(r, c, limite) {
+    r = r || {};
+    var esc = c.esc || escPadrao;
+    var n1 = c.n1 || function (n, s, p) { return n + ' ' + (n === 1 ? s : p); };
+    var logado = !!(c.S && c.S.eu);
+    var top = (r.top || []).slice(0, limite || 5);
+    var semana = r.semana
+      ? dataCurta(r.semana.inicio) + ' a ' + dataCurta(r.semana.fim) : '';
+    var h = '<div class="caixa rk-home">' +
+      '<div class="cabeca rk-home-cabeca"><h2>💀 Ranking da semana</h2>' +
+      '<a href="#ranking">Ver completo</a></div>' +
+      '<p class="cinza peq">Quem mais acertar questões de segunda a domingo ' +
+      'fica no topo. Zera toda segunda-feira.' +
+      (semana ? ' <b>Semana de ' + semana + '.</b>' : '') + '</p>';
+    if (!top.length) {
+      h += '<p class="cinza">Ninguém pontuou ainda esta semana. ' +
+        (logado ? 'Responda a primeira questão e seja o primeiro do ranking.'
+                : 'Crie sua conta grátis e seja o primeiro do ranking.') + '</p>';
+    } else {
+      h += '<div class="rk-lista rk-home-lista">' +
+        top.map(function (l) { return linhaHTML(l, esc, n1); }).join('') +
+        '</div>';
+      // sua posição mesmo fora do corte compacto
+      if (logado && r.voce && !top.some(function (l) { return l.voce; })) {
+        h += '<p class="peq cinza rk-home-sua">Sua posição:</p>' +
+          linhaHTML(r.voce, esc, n1);
+      } else if (logado && !r.voce) {
+        h += '<p class="peq cinza rk-home-sua">Você ainda não respondeu ' +
+          'nenhuma questão esta semana. A primeira já te coloca no ranking.</p>';
+      }
+      if (r.participantes > top.length) {
+        h += '<p class="peq cinza" style="margin-top:8px">Mostrando os ' +
+          top.length + ' primeiros de ' + r.participantes +
+          ' alunos na disputa.</p>';
+      }
+    }
+    h += '<div class="linha" style="margin-top:14px">' +
+      (logado
+        ? '<a class="bt sol" href="#questoes">Responder e subir</a>' +
+          '<a class="bt" href="#ranking">Ver ranking completo</a>'
+        : '<a class="bt forte" href="#cadastro">Criar conta grátis e entrar na disputa</a>' +
+          '<a class="bt" href="#ranking">Ver ranking completo</a>') +
+      '</div></div>';
+    return h;
+  }
+
+  async function compacto(c, limite) {
+    ctx = c;
+    var r = await c.api('rankingSemanal');
+    return compactoHTML(r, c, limite);
+  }
+
   // Opt-out também na tela Conta (app.js injeta este bloco).
   function blocoContaHTML(oculto) {
     return '<h2>Ranking da semana</h2>' +
@@ -168,6 +227,8 @@
   var BizuRanking = {
     tela: tela,
     telaHTML: telaHTML,
+    compacto: compacto,
+    compactoHTML: compactoHTML,
     blocoContaHTML: blocoContaHTML,
     _ctx: function (c) { ctx = c; },
   };

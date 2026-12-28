@@ -221,15 +221,20 @@ const botaoGoogle = rotulo => `<button type="button" class="bt-google" data-c="e
 
 const telas = {
   async inicio() {
-    Q = S.vitrine ? { ...await api('questao', { id: S.vitrine }), vitrine: true } : null;
+    // Ranking da semana compacto na página inicial, no lugar da caixa de
+    // questão de exemplo — visitante (top 5 no hero) e logado (top 10 no
+    // painel). Se falhar, a home aparece sem o bloco, sem quebrar.
+    const rankingHTML = window.BizuRanking
+      ? await window.BizuRanking.compacto({ S, api, esc, ic, n1, avisar }, S.eu ? 10 : 5).catch(() => '')
+      : '';
     // logado: painel do aluno (painel-aluno.js); visitante: home de vendas
-    const painelAluno = S.eu && window.BizuPainel ? await window.BizuPainel.tela({ S, api, esc, ic, hoje: hoje(), aberto, avatar: BizuFoto.avatar, cartaoNoticia, sliderNoticias: window.BizuNoticias ? n => window.BizuNoticias.html(n, { esc, quando }) : null, questaoHTML: Q ? questaoHTML(Q) : '', metodo: window.BizuMetodo || null, avisar, estudar, ir }) : '';
+    const painelAluno = S.eu && window.BizuPainel ? await window.BizuPainel.tela({ S, api, esc, ic, hoje: hoje(), aberto, avatar: BizuFoto.avatar, cartaoNoticia, sliderNoticias: window.BizuNoticias ? n => window.BizuNoticias.html(n, { esc, quando }) : null, rankingHTML, metodo: window.BizuMetodo || null, avisar, estudar, ir }) : '';
     // logado (aluno ou admin): só o painel enxuto — carreiras, aulas, editais e
     // notícias completos moram nas abas próprias, sem repetir aqui embaixo.
     if (painelAluno) return painelAluno;
-    // visitante: só o essencial — hero com números, questão do dia, Caveira,
-    // editais abertos em destaque, plano Pro resumido e a notícia mais recente.
-    return `<section class="faixa amarela abre"><div><h1>Bizu de quem estuda todo dia.</h1><p class="hero-apoio">Estude de graça para vestir a farda.</p><p>${n1(S.total, 'questão comentada', 'questões comentadas')} e ${n1(S.concursos.length, 'edital', 'editais')} para polícias, bombeiros, tribunais, Receita e Forças Armadas.</p><div class="linha"><a class="bt forte" href="#cadastro">Criar conta grátis</a><a class="bt" href="#questoes">Ver questões</a></div></div>${Q ? `<div class="caixa">${questaoHTML(Q)}</div>` : ''}</section>
+    // visitante: só o essencial — hero com números e ranking da semana,
+    // Caveira, editais abertos em destaque, plano Pro resumido e notícia.
+    return `<section class="faixa amarela abre"><div><h1>Bizu de quem estuda todo dia.</h1><p class="hero-apoio">Estude de graça para vestir a farda.</p><p>${n1(S.total, 'questão comentada', 'questões comentadas')} e ${n1(S.concursos.length, 'edital', 'editais')} para polícias, bombeiros, tribunais, Receita e Forças Armadas.</p><div class="linha"><a class="bt forte" href="#cadastro">Criar conta grátis</a><a class="bt" href="#questoes">Ver questões</a></div></div>${rankingHTML}</section>
     ${S.noticias.length && window.BizuNoticias ? `<section class="faixa clara"><div class="cabeca"><h2>Notícias em destaque</h2><a href="#noticias">Ver todas</a></div>${window.BizuNoticias.html(S.noticias, { esc, quando })}</section>` : ''}
     <section class="faixa amarela"><div class="cav-card"><img src="img/logo-128.png" alt="" width="84" height="84"><div class="pilha" style="gap:6px"><h2>Assistente Caveira</h2><p class="cinza">Peça o simulado do seu jeito — "20 de português estilo Vunesp difícil" — e ele monta com questões inéditas geradas por IA, com gabarito comentado. Grátis: 2 simulados por conta. No plano Pro, ilimitado.</p></div><a class="bt forte" href="#assistente">Montar meu simulado</a></div></section>
     <section class="faixa clara"><div class="cabeca"><h2>Editais abertos e em andamento</h2><a href="#editais">Ver todos</a></div><div class="cartoes quatro">${S.concursos.filter(aberto).slice(0, 4).map(edital).join('') || '<p>Nenhum edital aberto agora.</p>'}</div></section>

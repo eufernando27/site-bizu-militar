@@ -494,4 +494,17 @@ code{background:var(--fundo);padding:3px 8px;border-radius:6px;overflow-wrap:any
 .rk-pro{background:var(--amarelo);color:var(--tinta)}
 .rk-sua{margin-bottom:22px}
 .rk-sua .rk-linha{margin-top:12px}
+/* ranking compacto na página inicial (hero do visitante / painel do logado) */
+.rk-home{display:grid;gap:12px;align-content:start}
+.rk-home-cabeca{margin:0}
+.rk-home-cabeca h2{margin:0}
+.rk-home>p{margin:0}
+.rk-home-lista{gap:6px}
+.rk-home .rk-linha{padding:8px 12px}
+.rk-home .rk-top{padding:10px 12px}
+.rk-home .rk-pos{min-width:46px;font-size:16px}
+.rk-home .rk-certas b{font-size:20px}
+.rk-home .rk-top-1 .rk-certas b{font-size:26px}
+.rk-home .rk-top-2 .rk-certas b,.rk-home .rk-top-3 .rk-certas b{font-size:23px}
+.rk-home-sua{margin:2px 0 0}
 @media(max-width:600px){.rk-pos{min-width:44px;font-size:16px}.rk-linha{gap:9px;padding:10px}.rk-certas b{font-size:20px}.rk-top-1 .rk-certas b{font-size:26px}}

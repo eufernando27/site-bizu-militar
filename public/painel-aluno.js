@@ -317,7 +317,7 @@
   /* Ordem do painel (sem embolar): saudação com o curso do aluno, depois
      Hoje (meta geral) -> Revisão (por curso/caderno/treino) -> Continuar
      -> Ponto fraco -> Simulado -> Caveira -> prova -> Progresso geral ->
-     notícias -> questão do dia. Cada card diz o quê e de qual curso é. */
+     notícias -> ranking da semana compacto. Cada card diz o quê e de qual curso é. */
   function montar(ctx) {
     var S = ctx.S, eu = S.eu, esc = ctx.esc || escPadrao, ic = ctx.ic;
     var primeiro = String(eu.nome || '').trim().split(' ')[0] || 'guerreiro';
@@ -482,6 +482,7 @@
       + '<a href="#editais">Editais</a>'
       + '<a href="#aulas">Aulas</a>'
       + '<a href="#painel">Meu progresso</a>'
+      + '<a href="#ranking">Ranking</a>'
       + '</nav></div></section>'; // fecha quadro
 
     // 10. Notícias em destaque (slider, sem duplicar) — conteúdo, fora do quadro
@@ -491,11 +492,10 @@
         + (ctx.sliderNoticias ? ctx.sliderNoticias(S.noticias) : ctx.cartaoNoticia(noticia)) + '</div></section>';
     }
 
-    // 11. Questão do dia
-    if (ctx.questaoHTML) {
-      h += '<section class="faixa clara"><div class="cabeca"><h2>Questão do dia</h2>'
-        + '<a href="#questoes">Resolver mais</a></div>'
-        + '<div class="caixa">' + ctx.questaoHTML + '</div></section>';
+    // 11. Ranking da semana compacto (no lugar da questão do dia;
+    // app.js monta via BizuRanking.compacto e passa pronto em ctx)
+    if (ctx.rankingHTML) {
+      h += '<section class="faixa clara">' + ctx.rankingHTML + '</section>';
     }
     return h;
   }
