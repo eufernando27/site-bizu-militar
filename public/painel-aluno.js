@@ -17,6 +17,7 @@
     });
   };
   var pc = function (a, b) { return b ? Math.round(a / b * 100) : 0; };
+  var temPro = function (eu) { return !!(eu && (eu.total || eu.admin)); }; // Pro/admin: sem upsell
   var n1 = function (n, s, p) { return n.toLocaleString('pt-BR') + ' ' + (n === 1 ? s : p); };
   var dataBR = function (d) { return d ? String(d).split('-').reverse().join('/') : 'a definir'; };
   var diasAte = function (de, ate) {
@@ -49,7 +50,7 @@
     var semana = painel.semana || [];
     var hoje = semana.length ? semana[semana.length - 1] : null;
     var feitas = hoje ? (hoje.certas || 0) + (hoje.erradas || 0) : 0;
-    var meta = eu && eu.total ? 50 : ((painel.cota && painel.cota.limite) || 30);
+    var meta = temPro(eu) ? 50 : ((painel.cota && painel.cota.limite) || 30);
     if (painel.cota && typeof painel.cota.usadas === 'number') feitas = painel.cota.usadas;
     return { feitas: feitas, meta: meta, sequencia: painel.sequencia || 0, bateu: feitas >= meta };
   }
@@ -114,7 +115,7 @@
   var NIVEIS = { 1: 'Fácil', 2: 'Médio', 3: 'Difícil' };
   var GRAFICOS = [['rosca', 'Rosca'], ['pizza', 'Pizza'], ['linha', 'Linha'],
     ['area', 'Área'], ['histograma', 'Histograma']];
-  var ultimoDesempenho = null;
+  var ultimoDesempenho = null, ultimoEu = null;
   function graficoPreferido() {
     try {
       var g = window.localStorage.getItem('bizu-grafico-desempenho');
@@ -246,8 +247,9 @@
       + '<span>questões resolvidas</span></div></div>';
   }
 
-  function desempenhoHTML(d, esc, tipo) {
+  function desempenhoHTML(d, esc, tipo, eu) {
     esc = esc || escPadrao;
+    if (eu) ultimoEu = eu;
     if (d) ultimoDesempenho = d;
     tipo = tipo || graficoPreferido();
     if (!d) return '<p class="cinza peq">Desempenho indisponível agora.</p>';
@@ -284,7 +286,10 @@
         }).join('') + '</div>';
     // Lateral escura: desempenho por disciplinas (Pro)
     h += '<aside class="pa-des-disciplinas"><h3>Desempenho por disciplinas</h3>';
-    if (d.disciplinasBloqueadas || !d.disciplinas) {
+    if ((d.disciplinasBloqueadas || !d.disciplinas) && temPro(ultimoEu)) {
+      h += '<p>Desempenho por disciplinas já incluído no seu plano Pro. 💀</p>'
+        + '<a class="bt sol pa-des-analisar" href="#painel">Analisar</a>';
+    } else if (d.disciplinasBloqueadas || !d.disciplinas) {
       h += '<div class="pa-des-borrado" aria-hidden="true">'
         + [82, 64, 47, 71].map(function (v) {
             return '<div class="pa-disc"><span>Disciplina</span><b>' + v + '%</b>'
@@ -357,7 +362,7 @@
       + '</div>';
 
     h += '<div class="pa-desempenho" id="pa-desempenho">'
-      + desempenhoHTML(ctx.desempenho, esc) + '</div>';
+      + desempenhoHTML(ctx.desempenho, esc, null, eu) + '</div>';
 
     h += '<div class="pa-secoes">';
 
@@ -376,13 +381,13 @@
           + '<div class="pista" role="img" aria-label="' + meta.feitas + ' de ' + meta.meta + ' questões hoje">'
           + '<i class="' + (meta.bateu ? 'v' : 'am') + '" style="width:' + Math.min(100, pc(meta.feitas, meta.meta)) + '%"></i></div>'
           + '<p class="cinza peq">' + (meta.bateu
-            ? (eu.total ? 'Meta batida! Quem quer mais, resolve mais. 💀' : 'Você usou suas questões grátis de hoje. No Pro, sem limite.')
+            ? (temPro(eu) ? 'Meta batida! Quem quer mais, resolve mais. 💀' : 'Você usou suas questões grátis de hoje. No Pro, sem limite.')
             : 'Faltam ' + n1(meta.meta - meta.feitas, 'questão', 'questões') + ' pra bater a meta.')
           + '</p>'
           + '<p class="pa-sequencia">' + (meta.sequencia
             ? '🔥 ' + n1(meta.sequencia, 'dia seguido', 'dias seguidos') + ' estudando (geral)'
             : 'Resolva 1 questão hoje pra começar sua sequência 🔥') + '</p>'
-          + (meta.bateu && !eu.total ? '<a class="bt sol" href="#planos">Questões sem limite no Pro</a>' : '<a class="bt" href="#questoes">Resolver agora</a>')
+           + (meta.bateu && !temPro(eu) ? '<a class="bt sol" href="#planos">Questões sem limite no Pro</a>' : '<a class="bt" href="#questoes">Resolver agora</a>')
           + '</div>';
       }
       h += '<div class="pa-linha"><h2>'
@@ -441,7 +446,7 @@
       + '<div><h2>Assistente Caveira</h2>'
       + '<p class="cinza peq">Simulado montado por IA, do jeito que você pedir'
       + (curso ? ' — pode pedir nas matérias do seu curso (' + esc(curso.nome) + ')' : '')
-      + '. ' + (eu.total
+      + '. ' + (temPro(eu)
         ? 'Ilimitado no seu plano Pro.'
         : status && typeof status.usosRestantes === 'number'
           ? (status.usosRestantes > 0
@@ -454,7 +459,7 @@
     // 8. Contagem regressiva da prova
     var prova = proximaProva(S.concursos, eu, ctx.hoje, ctx.aberto);
     if (prova) {
-      var bloqueado = prova.aberto && !eu.total;
+      var bloqueado = prova.aberto && !temPro(eu);
       h += '<div class="pa-linha"><h2>' + (prova.meu ? 'Sua próxima prova' : 'Prova chegando') + '</h2>'
         + '<p class="pa-numero">' + (prova.dias <= 0 ? 'É hoje!' : prova.dias === 1 ? 'Falta 1 dia' : 'Faltam ' + prova.dias + ' dias') + '</p>'
         + '<p><b>' + esc(prova.concurso.nome) + '</b></p>'

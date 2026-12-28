@@ -238,10 +238,14 @@
   }
   function escDe(ctx) { return (ctx && ctx.esc) || escPadrao; }
   function n1De(ctx) { return (ctx && ctx.n1) || n1Padrao; }
-  function ehTotal(resumo, ctx) {
-    if (resumo && typeof resumo.total === 'boolean') return resumo.total;
-    var eu = ctx && ctx.S && ctx.S.eu;
+  function temProCtx(ctx) {
+    var eu = (ctx && ctx.S && ctx.S.eu) || (CTX && CTX.S && CTX.S.eu);
     return !!(eu && (eu.total || eu.admin));
+  }
+  function ehTotal(resumo, ctx) {
+    if (temProCtx(ctx)) return true; // admin/Pro nunca vê upsell, mesmo se o resumo vier velho
+    if (resumo && typeof resumo.total === 'boolean') return resumo.total;
+    return false;
   }
   function avisar(msg) { if (CTX && CTX.avisar) CTX.avisar(msg); }
   function classeBarra(pct) { return pct >= 70 ? 'v' : pct >= 40 ? 'am' : 'x'; }
@@ -252,7 +256,7 @@
   }
   function erroHTML(erro, codigo) {
     if (!erro) return '';
-    var cta = (codigo === 'plano' || codigo === 'limite')
+    var cta = ((codigo === 'plano' || codigo === 'limite') && !temProCtx(null))
       ? ' <a href="#planos"><b>Conhecer o plano Pro</b></a>' : '';
     return '<p class="erro" role="alert">' + escPadrao(erro) + cta + '</p>';
   }
@@ -288,7 +292,7 @@
         ? '<p class="peq cinza">Dessas, <b>' + meta.feitasNoCursoPrincipal
           + '</b> foram das matérias do seu curso: ' + esc(nomeCurso(principal)) + '.</p>'
         : '');
-    if (meta.cota) {
+    if (meta.cota && !total) {
       h += '<p class="peq cinza">Plano grátis: ' + (meta.cota.usadas || 0) + ' de ' + (meta.cota.limite || alvo)
         + ' questões da cota de hoje usadas. <a class="met-link" href="#planos">Sem limite no Pro</a></p>';
     }
@@ -388,7 +392,7 @@
       h += '<p class="peq cinza">Próxima revisão deste grupo em <b>'
         + dataCurta(grupo.proxima) + '</b>.</p>';
     }
-    if (grupo.bloqueadasPremium > 0) {
+    if (grupo.bloqueadasPremium > 0 && !temProCtx(ctx)) {
       h += '<p class="peq cinza">🔒 ' + n1(grupo.bloqueadasPremium, 'questão premium', 'questões premium')
         + ' deste grupo só revisa no <a class="met-link" href="#planos">Pro</a>.</p>';
     }
@@ -479,7 +483,7 @@
         + (faltam != null ? ' · faltam ' + n1(faltam, 'minuto', 'minutos') : '')
         + ' · ' + n1(contarRespostas(sim.aberto.respostasSalvas), 'resposta salva', 'respostas salvas') + '.</p>'
         + '<div class="linha"><a class="bt sol" href="#simulado">Continuar simulado</a></div>';
-    } else if (sim.podeIniciar === false) {
+    } else if (sim.podeIniciar === false && !ehTotal(resumo, ctx)) {
       h += '<p class="cinza">Simulado grátis da semana usado'
         + (sim.proximoLiberadoEm ? ' — o próximo libera em <b>' + dataCurta(sim.proximoLiberadoEm) + '</b>' : '')
         + '.</p><div class="linha"><a class="bt" href="#simulado">Ver simulado</a>'
@@ -621,7 +625,7 @@
       + '<span class="met-passo">7 dias</span></div></section>'
       + '<section class="faixa"><div class="pilha">'
       + '<p class="erro" role="alert" data-metodo-erro>' + escPadrao(REV.erro)
-      + ((REV.erroCodigo === 'plano' || REV.erroCodigo === 'limite')
+      + (((REV.erroCodigo === 'plano' || REV.erroCodigo === 'limite') && !totalRev)
         ? ' <a href="#planos"><b>Conhecer o plano Pro</b></a>' : '') + '</p>';
 
     if (!principal && totalRev) {
@@ -677,7 +681,7 @@
         + '</p><div class="linha"><a class="bt sol" href="#questoes">Resolver questões novas</a>'
         + '<a class="met-link" href="#simulado">Fazer um simulado</a></div></article>';
     }
-    if (rev.bloqueadasPremium > 0 && !grupos.length) {
+    if (rev.bloqueadasPremium > 0 && !grupos.length && !totalRev) {
       h += '<article class="met-card met-travado"><p class="met-etiqueta">🔒 Plano Pro</p>'
         + '<p class="cinza">' + n1(rev.bloqueadasPremium, 'questão premium', 'questões premium')
         + ' da sua fila só entram na revisão no plano Pro.</p>'
@@ -712,9 +716,9 @@
     return { fonte: 'geral', concursoId: '', materias: [], quantidade: 20, tempoSeg: 2400 };
   }
   function ehTotalSim(ctx) {
+    if (temProCtx(ctx)) return true;
     if (SIM.status && typeof SIM.status.total === 'boolean') return SIM.status.total;
-    var eu = ctx && ctx.S && ctx.S.eu;
-    return !!(eu && (eu.total || eu.admin));
+    return false;
   }
 
   function heroSimulado(sub) {
@@ -754,7 +758,7 @@
       return h + historicoHTML(ctx) + '</div></section>';
     }
 
-    if (st.podeIniciar === false) {
+    if (st.podeIniciar === false && !total) {
       h += '<article class="met-card met-travado"><p class="met-etiqueta">🔒 Simulado da semana usado</p>'
         + '<p class="cinza">No plano grátis é <b>1 simulado por semana</b>'
         + (st.proximoLiberadoEm ? ' — o próximo libera em <b>' + dataBR(st.proximoLiberadoEm) + '</b>' : '')
@@ -944,7 +948,7 @@
       + '<p class="cinza peq">' + (r.erradas || 0) + ' erradas · ' + (r.brancas || 0) + ' em branco'
       + (r.tempoUsadoSeg != null ? ' · tempo usado: ' + rotuloTempo(r.tempoUsadoSeg) : '')
       + (r.entregueEm ? ' · ' + dataBR(r.entregueEm) : '') + '</p>'
-      + (r.cota ? '<p class="peq cinza">Plano grátis: ' + (r.cota.usadas || 0) + ' de '
+      + (r.cota && !ehTotalSim(ctx) ? '<p class="peq cinza">Plano grátis: ' + (r.cota.usadas || 0) + ' de '
         + (r.cota.limite || '') + ' questões da cota de hoje usadas.</p>' : '')
       + '<div class="linha"><button type="button" class="sol" data-metodo="copiarResultado">Copiar resultado</button>'
       + '<button type="button" data-metodo="compartilharResultado">Compartilhar</button>'
@@ -959,7 +963,7 @@
         }).join('') + '</div>';
     }
 
-    if (r.revisaoBloqueada) {
+    if (r.revisaoBloqueada && !ehTotalSim(ctx)) {
       h += '<article class="met-card met-travado"><p class="met-etiqueta">🔒 Revisão comentada · Plano Pro</p>'
         + '<h3 class="met-titulo">Veja onde você perdeu ponto</h3>'
         + '<div class="met-borrado" aria-hidden="true">' + barraHTML(40, '') + barraHTML(65, '') + barraHTML(85, '') + '</div>'
@@ -1443,7 +1447,7 @@
           var erroEl = document.querySelector('[data-metodo-erro]');
           if (erroEl) {
             erroEl.innerHTML = escPadrao(mensagem)
-              + ((REV.erroCodigo === 'plano' || REV.erroCodigo === 'limite')
+              + (((REV.erroCodigo === 'plano' || REV.erroCodigo === 'limite') && !temProCtx(null))
                 ? ' <a href="#planos"><b>Conhecer o plano Pro</b></a>' : '');
           }
           b.disabled = false;

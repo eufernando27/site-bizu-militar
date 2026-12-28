@@ -65,7 +65,7 @@
   }
 
   function ehTotal() {
-    try { return !!(typeof S !== 'undefined' && S && S.eu && S.eu.total); }
+    try { return !!(typeof S !== 'undefined' && S && S.eu && (S.eu.total || S.eu.admin)); }
     catch (e) { return false; }
   }
 
@@ -113,7 +113,12 @@
 
   function bannerGostinho() {
     var tela = document.getElementById('tela');
-    if (!tela || ehTotal()) return;
+    if (!tela) return;
+    if (ehTotal()) { // Pro/admin: tira banner já injetado (ex.: após login)
+      var velho = tela.querySelector('[data-editais-gostinho]');
+      if (velho) velho.remove();
+      return;
+    }
     var rota = (location.hash || '').slice(1).split('-')[0] || 'inicio';
     if (rota !== 'editais' && rota !== 'concursos' && rota !== 'concurso') {
       return;
