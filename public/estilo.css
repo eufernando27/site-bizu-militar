@@ -508,3 +508,23 @@ code{background:var(--fundo);padding:3px 8px;border-radius:6px;overflow-wrap:any
 .rk-home .rk-top-2 .rk-certas b,.rk-home .rk-top-3 .rk-certas b{font-size:23px}
 .rk-home-sua{margin:2px 0 0}
 @media(max-width:600px){.rk-pos{min-width:44px;font-size:16px}.rk-linha{gap:9px;padding:10px}.rk-certas b{font-size:20px}.rk-top-1 .rk-certas b{font-size:26px}}
+/* Meu Mapa: editor de mapa mental / cronograma (mapa.js) */
+.mapa-modelo .selo{align-self:flex-start}
+.mapa-tela{display:grid;gap:12px}
+.mapa-topo{gap:10px}
+.mapa-titulo{max-width:520px}
+.mapa-ferramentas{display:flex;flex-wrap:wrap;gap:8px;align-items:center;position:sticky;top:64px;z-index:4;background:var(--papel);padding:8px 0}
+.mapa-espaco{flex:1}
+.mapa-dica{margin:0}
+.mapa-palco{position:relative;height:min(66vh,640px);min-height:420px;overflow:hidden;border:1.5px solid var(--tinta);border-radius:16px;background:var(--fundo);background-image:radial-gradient(#d8d2c2 1.4px,transparent 1.4px);background-size:26px 26px;touch-action:none;cursor:grab}
+.mapa-palco:active{cursor:grabbing}
+.mapa-mundo{position:absolute;left:0;top:0;width:3000px;height:2200px;transform-origin:0 0}
+.mapa-setas{position:absolute;left:0;top:0;pointer-events:none}
+.mapa-no{position:absolute;display:grid;place-items:center;text-align:center;padding:12px 16px;border:2px solid var(--tinta);border-radius:14px;font-weight:650;font-size:15px;line-height:1.35;box-shadow:3px 3px 0 rgb(28 26 20/.18);cursor:grab;user-select:none;-webkit-user-select:none;overflow-wrap:anywhere}
+.mapa-no.sel{outline:3px solid var(--tinta);outline-offset:2px;box-shadow:5px 5px 0 var(--amarelo)}
+.mapa-no.ligando{outline:3px dashed var(--errado);outline-offset:3px}
+.mapa-q{position:absolute;top:-9px;right:-9px;width:24px;height:24px;border-radius:50%;background:var(--amarelo);border:1.5px solid var(--tinta);color:var(--tinta);font-style:normal;font-size:12px;font-weight:800;display:grid;place-items:center}
+.mapa-editar{display:grid;gap:14px;margin-top:14px}
+.mapa-cor{width:44px;height:44px;min-height:44px;padding:0;border-radius:50%}
+.mapa-cor.sel{outline:3px solid var(--tinta);outline-offset:2px}
+@media(max-width:600px){.mapa-palco{height:58vh;min-height:380px}.mapa-ferramentas{top:58px}.mapa-ferramentas .mini{padding:4px 10px}}

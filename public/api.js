@@ -357,6 +357,17 @@ async function api(acao, corpo = {}) {
     // (anon), opt-out so do proprio aluno logado.
     if (acao === 'rankingSemanal') return rpcNome('ranking_semanal', {});
     if (acao === 'rankingOcultar') return rpcNome('ranking_definir_oculto', { p_oculto: !!corpo.oculto });
+    // Meu Mapa (migration-meu-mapa.sql): mapa mental/cronograma do aluno.
+    // Gratis 1 mapa + 1 download de PDF; Pro/admin ilimitado -- trava
+    // no servidor, aqui so repassa. mapaBaixarPdf autoriza e registra
+    // o download antes de o front entregar o arquivo (com marca d'agua).
+    if (acao === 'mapasListar') return rpcNome('mapas_listar', {});
+    if (acao === 'mapaObter') return rpcNome('mapa_obter', { p_id: corpo.id || null });
+    if (acao === 'mapaSalvar') return rpcNome('mapa_salvar',
+      { p_id: corpo.id || null, p_tipo: corpo.tipo || 'estudos',
+        p_titulo: corpo.titulo || 'Meu mapa', p_dados: corpo.dados || {} });
+    if (acao === 'mapaExcluir') return rpcNome('mapa_excluir', { p_id: corpo.id || null });
+    if (acao === 'mapaBaixarPdf') return rpcNome('mapa_baixar_pdf', { p_id: corpo.id || null });
     if (acao === 'revisaoFilaTopico') return rpcNome('revisao_fila_topico',
       { p_materia: corpo.materia || '', p_assunto: corpo.assunto || null, p_limite: corpo.limite ?? null });
     if (acao === 'desempenho') return rpcNome('desempenho_periodo', { p_dias: corpo.dias ?? 30 });
