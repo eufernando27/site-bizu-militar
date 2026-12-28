@@ -456,3 +456,8 @@ code{background:var(--fundo);padding:3px 8px;border-radius:6px;overflow-wrap:any
 .sb-dist{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
 .sb-dist span{font-size:13px;border:1px solid var(--linha);border-radius:999px;padding:4px 10px;color:var(--cinza);background:var(--fundo)}
 .sb-dist b{color:var(--tinta)}
+
+/* Voltar das questões pra tela de onde veio (trilha/matérias/caderno) */
+.voltar-linha{grid-column:1/-1;margin-bottom:4px}
+.voltar-questoes{min-height:44px;font-weight:700}
+@media(max-width:600px){.voltar-questoes{width:100%}}
