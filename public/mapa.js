@@ -8,7 +8,8 @@
    Quem manda nas regras e o servidor (migration-meu-mapa.sql):
    gratis tem 1 mapa e 1 download de PDF; Pro/admin ilimitado.
    O PDF e montado aqui e SEMPRE sai com marca d'agua do site
-   (logo + bizumilitar.com), inclusive no Pro -- decisao do Fernando.
+   (logo + bizumilitar.com) e do aluno (nome + CPF + data, CPF
+   antifraude), inclusive no Pro -- decisao do Fernando.
    O arquivo so e entregue depois que o servidor autoriza e registra
    o download (mapa_baixar_pdf); se barrar, mostra o paywall.
    Integracao: app.js passa { S, api, esc, ic, n1, avisar, estudar,
@@ -155,7 +156,7 @@
   }
 
   /* ---------- PDF com marca d'agua (sempre) ---------- */
-  function svgDoMapa(mapa, logoDataUrl) {
+  function svgDoMapa(mapa, logoDataUrl, marca) {
     var nos = mapa.dados.nos || [], setas = mapa.dados.setas || [];
     var porId = {};
     nos.forEach(function (n) { porId[n.id] = n; });
@@ -171,12 +172,15 @@
            'markerWidth="7" markerHeight="7" orient="auto-start-reverse">' +
            '<path d="M0 0L10 5L0 10z" fill="#1c1a14"/></marker></defs>');
     s.push('<rect width="' + W + '" height="' + H + '" fill="#faf8f1"/>');
-    // marca d'agua diagonal repetida, atras do desenho
+    // marca d'agua diagonal repetida, atras do desenho: site + aluno
+    var marcaTexto = 'bizumilitar.com' + (marca && marca.cpf
+      ? ' · ' + (marca.nome || 'aluno') + ' · CPF ' + marca.cpf : '');
     for (var wy = 60; wy < H; wy += 190) {
       for (var wx = -120; wx < W; wx += 430) {
         s.push('<text x="' + wx + '" y="' + wy + '" font-family="sans-serif" ' +
-               'font-size="34" font-weight="800" fill="#1c1a14" opacity="0.07" ' +
-               'transform="rotate(-24 ' + wx + ' ' + wy + ')">bizumilitar.com</text>');
+               'font-size="30" font-weight="800" fill="#1c1a14" opacity="0.07" ' +
+               'transform="rotate(-24 ' + wx + ' ' + wy + ')">' +
+               esc(marcaTexto) + '</text>');
       }
     }
     // cabecalho preto com logo + nome
@@ -193,8 +197,11 @@
            esc(mapa.titulo || 'Meu mapa') + '</text>');
     s.push('<text x="' + (W - 24) + '" y="74" text-anchor="end" font-family="sans-serif" ' +
            'font-size="15" fill="#d5d1c4">' +
-           (mapa.tipo === 'conteudo' ? 'Mapa de conteúdo' : 'Mapa de estudos') +
-           ' · ' + new Date().toLocaleDateString('pt-BR') + '</text>');
+           esc((mapa.tipo === 'conteudo' ? 'Mapa de conteúdo' : 'Mapa de estudos') +
+           (marca && marca.nome ? ' · ' + marca.nome : '') +
+           (marca && marca.cpf ? ' · CPF ' + marca.cpf : '') +
+           ' · ' + ((marca && marca.data) ||
+             new Date().toLocaleDateString('pt-BR'))) + '</text>');
     // setas
     s.push('<g transform="translate(' + ox + ' ' + oy + ')">');
     setas.forEach(function (st) {
@@ -228,8 +235,12 @@
     s.push('<rect y="' + (H - rodape) + '" width="' + W + '" height="' + rodape +
            '" fill="#ffd60a"/>');
     s.push('<text x="' + (W / 2) + '" y="' + (H - 20) + '" text-anchor="middle" ' +
-           'font-family="sans-serif" font-size="19" font-weight="800" fill="#1c1a14">' +
-           '💀 bizumilitar.com — monte o seu mapa grátis</text>');
+           'font-family="sans-serif" font-size="17" font-weight="800" fill="#1c1a14">' +
+           esc('💀 bizumilitar.com' + (marca && marca.nome ? ' · ' + marca.nome : '') +
+           (marca && marca.cpf ? ' · CPF ' + marca.cpf : '') +
+           ' · ' + ((marca && marca.data) ||
+             new Date().toLocaleDateString('pt-BR')) +
+           ' — monte o seu mapa grátis') + '</text>');
     s.push('</svg>');
     return { svg: s.join(''), w: W, h: H };
   }
@@ -286,11 +297,22 @@
     }).catch(function () { return null; });
   }
 
-  // Monta o PDF (com marca), pede autorizacao ao servidor e so entao
-  // entrega o arquivo. Gratis no 2o download cai no paywall.
+  // CPF na 1a vez (modal), marca nome+CPF+data vinda do servidor,
+  // monta o PDF, pede autorizacao e so entao entrega o arquivo.
+  // Gratis no 2o download cai no paywall. Sem CPF, nao baixa.
   function baixarPDF(mapa) {
+    var garantir = ctx.garantirCpf
+      ? ctx.garantirCpf('baixar') : Promise.resolve(true);
+    return garantir.then(function (ok) {
+      if (!ok) throw Object.assign(
+        new Error('Informe seu CPF para baixar o PDF.'), { codigo: 'cpf' });
+      return ctx.api('cpfParaMarca', {}).catch(function (e) {
+        if (e.codigo === 'cpf') throw e;
+        return null; // admin sem CPF / recurso antigo: marca so do site
+      });
+    }).then(function (marca) {
     return carregarLogo().then(function (logo) {
-      var desenho = svgDoMapa(mapa, logo);
+      var desenho = svgDoMapa(mapa, logo, marca);
       var url = URL.createObjectURL(
         new Blob([desenho.svg], { type: 'image/svg+xml;charset=utf-8' }));
       return new Promise(function (ok, falha) {
@@ -329,6 +351,7 @@
           return resp;
         });
       });
+    });
     });
   }
 

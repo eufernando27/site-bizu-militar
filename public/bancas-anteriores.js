@@ -81,7 +81,7 @@
     };
     const antes = ctx;
     ctx = c; // liberado() lê ctx.S
-    if (c.api) depsPdf = { api: c.api, avisar: c.avisar };
+    if (c.api) depsPdf = { api: c.api, avisar: c.avisar, garantirCpf: c.garantirCpf };
     try {
       return `<div style="margin-top:8px">${botoesPdf(p, c.esc, c.ic, false)}</div>`;
     } finally { ctx = antes; }
@@ -92,6 +92,9 @@
   async function baixar(filtro, tipo, deps) {
     const api = (deps && deps.api) || (ctx && ctx.api) || (depsPdf && depsPdf.api);
     const avisar = (deps && deps.avisar) || (ctx && ctx.avisar) || (depsPdf && depsPdf.avisar) || (() => {});
+    const garantirCpf = (deps && deps.garantirCpf) || (ctx && ctx.garantirCpf) || (depsPdf && depsPdf.garantirCpf);
+    // CPF na 1a vez que baixar (marca d'agua nome+CPF+data no servidor)
+    if (garantirCpf && !(await garantirCpf('baixar'))) return;
     const aba = window.open('', '_blank');
     try {
       const chave = chaveProva(filtro);
@@ -172,7 +175,7 @@
 
   function tela(contexto) {
     ctx = contexto;
-    if (contexto.api) depsPdf = { api: contexto.api, avisar: contexto.avisar };
+    if (contexto.api) depsPdf = { api: contexto.api, avisar: contexto.avisar, garantirCpf: contexto.garantirCpf };
     const saida = `<div id="bancas-raiz">${html()}</div>`;
     setTimeout(carregarLista, 0);
     return saida;

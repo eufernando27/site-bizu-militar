@@ -5,6 +5,10 @@
   let S, bricks, form;
   try { await window.BIZU_RETORNO_LOGIN; await window.BIZU_REGISTRAR_DISPOSITIVO?.(); S = await api('inicio'); } catch (e) { $('#resumo').textContent = ''; return erro(e.message); }
   if (!S.eu) return location.replace('/#entrar');
+  // CPF antifraude antes do checkout (acesso direto a esta pagina tambem)
+  if (window.BizuCpf && !(await window.BizuCpf.garantir({ api, eu: S.eu, motivo: 'assinar' }))) {
+    return location.replace('/#pagar');
+  }
   if (S.eu.renova?.situacao === 'ativa') return location.replace('/#conta');
   if (!S.pagamento.ativo) { $('#resumo').textContent = ''; return erro('O pagamento ainda não foi configurado.'); }
   const valor = S.site.precos[periodo], anual = periodo === 'anual', depois = S.eu.total && S.eu.validade > Date.now() + 864e5 ? new Date(S.eu.validade).toLocaleDateString('pt-BR') : '';

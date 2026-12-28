@@ -124,7 +124,7 @@ const erroRede = () => new Error('Sem conexão. Confira a internet e tente de no
 // erro da RPC: a mensagem já vem em português e o hint traz o código
 function erroRpc(error) {
   if (semConexao(error)) return erroRede();
-  const codigo = ['plano', 'limite', 'entrar', 'sessao'].includes(error.hint) ? error.hint : undefined;
+  const codigo = ['plano', 'limite', 'entrar', 'sessao', 'cpf'].includes(error.hint) ? error.hint : undefined;
   // PGRST202: função ainda não criada no banco (migration não rodada).
   // Erro técnico do banco (SQLSTATE, constraint, coluna...) nunca vai cru
   // pro aluno: só passa mensagem de regra do negócio (raise exception,
@@ -316,7 +316,7 @@ async function api(acao, corpo = {}) {
       try {
         return await invocar('provas-anteriores', { acao: 'pdfs', ...corpo });
       } catch (e) {
-        if (['plano', 'entrar', 'limite', 'sessao'].includes(e.codigo)) throw e;
+        if (['plano', 'entrar', 'limite', 'sessao', 'cpf'].includes(e.codigo)) throw e;
         return rpcNome('bancas_pdfs', {
           p_banca: corpo.banca || null, p_orgao: corpo.orgao || null,
           p_cargo: corpo.cargo ?? null, p_ano: corpo.ano || null,
@@ -368,6 +368,10 @@ async function api(acao, corpo = {}) {
         p_titulo: corpo.titulo || 'Meu mapa', p_dados: corpo.dados || {} });
     if (acao === 'mapaExcluir') return rpcNome('mapa_excluir', { p_id: corpo.id || null });
     if (acao === 'mapaBaixarPdf') return rpcNome('mapa_baixar_pdf', { p_id: corpo.id || null });
+    // CPF antifraude (migration-cpf-antifraude.sql): salvar o CPF do
+    // proprio aluno e pegar nome+CPF+data pra marca do PDF do mapa.
+    if (acao === 'cpfDefinir') return rpcNome('cpf_definir', { p_cpf: corpo.cpf || '' });
+    if (acao === 'cpfParaMarca') return rpcNome('cpf_para_marca', {});
     if (acao === 'revisaoFilaTopico') return rpcNome('revisao_fila_topico',
       { p_materia: corpo.materia || '', p_assunto: corpo.assunto || null, p_limite: corpo.limite ?? null });
     if (acao === 'desempenho') return rpcNome('desempenho_periodo', { p_dias: corpo.dias ?? 30 });

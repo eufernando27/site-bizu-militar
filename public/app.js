@@ -11,6 +11,10 @@ const D = { pix: 'M12 3l9 9-9 9-9-9zM12 8l4 4-4 4-4-4z', cartao: 'M3 6h18v12H3zM
 const ic = (n, t = 20, cheio) => `<svg width="${t}" height="${t}" viewBox="0 0 24 24" fill="${cheio ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${D[n]}"/></svg>`;
 let S = null, vez = 0;                                   // S = dados gerais do site
 const temPro = () => !!(S?.eu && (S.eu.total || S.eu.admin)); // Pro ou admin: nada de upsell
+// CPF antifraude: modal na 1a vez que baixar ou ao assinar (cpf.js)
+const garantirCpf = motivo => window.BizuCpf
+  ? window.BizuCpf.garantir({ api, eu: S?.eu, motivo })
+  : Promise.resolve(true);
 let F = {}, ids = [], pos = 0, Q = null, pediu = false;  // filtros e questão aberta
 let CAV = null;  // pedido em montagem no Assistente Caveira
 let tipoAula = '', buscaAula = '', abaEdital = 'abertos', grupoEdital = '', buscaEdital = '', abaAdmin = 'visao', ADM = null, editando = null, PV = {}, periodo = 'mensal', mostrarRecentesVisitas = 10;
@@ -57,7 +61,7 @@ function moldura() {
 /* ---------- questão (usada na vitrine e no estudo) ---------- */
 function questaoHTML(q) {
   const r = q.resposta, bloco = r || q.bloqueada;
-  return `<article class="questao"><div class="meta"><b>${esc(q.materia)}</b><span>${esc(q.assunto)}</span><span>${esc([bancaDe(q), q.orgao, q.cargo, q.ano, NIVEL[q.nivel]].filter(Boolean).join(' · '))}</span><span>Q${esc(q.id)}</span>${q.premium ? `<span class="selo">${ic('cadeado', 14)}Pro</span>` : ''}</div>${q.fonte_prova ? `<p class="peq cinza" style="margin:6px 0 0">Fonte: ${esc([q.fonte_prova.banca, q.fonte_prova.orgao, q.fonte_prova.cargo, q.fonte_prova.ano].filter(Boolean).join(' · '))}${q.fonte_prova.numero ? ' · questão ' + esc(q.fonte_prova.numero) : ''} · gabarito oficial</p>${window.BizuBancas ? window.BizuBancas.botoesQuestao(q, { S, esc, ic, api, avisar }) : ''}` : ''}
+  return `<article class="questao"><div class="meta"><b>${esc(q.materia)}</b><span>${esc(q.assunto)}</span><span>${esc([bancaDe(q), q.orgao, q.cargo, q.ano, NIVEL[q.nivel]].filter(Boolean).join(' · '))}</span><span>Q${esc(q.id)}</span>${q.premium ? `<span class="selo">${ic('cadeado', 14)}Pro</span>` : ''}</div>${q.fonte_prova ? `<p class="peq cinza" style="margin:6px 0 0">Fonte: ${esc([q.fonte_prova.banca, q.fonte_prova.orgao, q.fonte_prova.cargo, q.fonte_prova.ano].filter(Boolean).join(' · '))}${q.fonte_prova.numero ? ' · questão ' + esc(q.fonte_prova.numero) : ''} · gabarito oficial</p>${window.BizuBancas ? window.BizuBancas.botoesQuestao(q, { S, esc, ic, api, avisar, garantirCpf }) : ''}` : ''}
   ${apoioDe(q)}<p class="enun">${esc(q.enunciado)}</p>${q.imagem ? `<img class="figura" src="${esc(q.imagem)}" alt="Figura da questão">` : ''}
   ${q.bloqueada ? (temPro() ? `<div class="vazio">${ic('certo', 30)}<h3>Questão exclusiva do Pro — já incluída no seu plano</h3><p class="cinza">Recarregue a página para resolver.</p></div>` : `<div class="vazio">${ic('cadeado', 30)}<h3>Questão do plano Pro</h3><p class="cinza">Assine para ver as alternativas, resolver e comentar.</p><a class="bt sol" href="#planos">Conhecer o plano Pro</a></div>`) :
   `<ul class="alts" role="radiogroup" aria-label="Alternativas">${q.alternativas.map((a, i) => { const t = r?.placar ? r.placar.alt.reduce((x, y) => x + y, 0) : 0, p = r?.placar ? pc(r.placar.alt[i] || 0, t) : 0;
@@ -262,7 +266,7 @@ const telas = {
   // Bancas anteriores (bancas-anteriores.js): questões reais de provas já
   // aplicadas, só plano Pro (premium=true no banco; servidor barra free).
   bancas() {
-    return window.BizuBancas ? window.BizuBancas.tela({ S, esc, ic, n1, estudar, api, avisar })
+    return window.BizuBancas ? window.BizuBancas.tela({ S, esc, ic, n1, estudar, api, avisar, garantirCpf })
       : `<section class="faixa"><div class="vazio"><h3>Bancas anteriores</h3><a class="bt sol" href="#questoes">Ver questões</a></div></section>`;
   },
   provas() { return telas.bancas(); },
@@ -286,7 +290,7 @@ const telas = {
   // Meu Mapa (mapa.js): mapa mental/cronograma do aluno. Gratis 1 mapa
   // + 1 PDF; Pro ilimitado; PDF sempre com marca d'agua (servidor manda).
   async mapa(id) {
-    return window.BizuMapa ? window.BizuMapa.tela({ S, api, esc, ic, n1, avisar, estudar, ir, materias: Object.keys(S.materias) }, id)
+    return window.BizuMapa ? window.BizuMapa.tela({ S, api, esc, ic, n1, avisar, estudar, ir, garantirCpf, materias: Object.keys(S.materias) }, id)
       : `<section class="faixa"><div class="vazio"><h3>Meu Mapa</h3><p class="cinza">Recurso carregando. Tente de novo em instantes.</p></div></section>`;
   },
   aulas(id) {
@@ -476,8 +480,8 @@ const telas = {
     const valor = S.site.precos[periodo], tempo = periodo === 'anual' ? '365 dias' : '30 dias', cartao = m => window.PREVIA ? `href="#pagarcartao-${m}"` : `href="cartao.html?modo=${m}&periodo=${periodo}"`;
     return `<section class="faixa"><div class="pagar"><a href="#planos">Planos</a><h1>Como você quer pagar?</h1><p class="cinza">Plano Pro, <b>${reais(valor)}</b> por ${periodo === 'anual' ? 'ano' : 'mês'}. ${S.eu.total && S.eu.validade ? `Seu acesso vai até ${quando(S.eu.validade)} e o novo período começa depois disso.` : 'O acesso é liberado assim que o Mercado Pago aprova.'}</p>
       <button class="forma" data-c="pagarPix">${ic('pix', 26)}<span><b>Pix</b><span>Libera ${tempo}. Você renova quando quiser.</span></span>${ic('depois')}</button>
-      <a class="forma" ${cartao('auto')}>${ic('renova', 26)}<span><b>Crédito com renovação automática</b><span>${reais(valor)} por ${periodo === 'anual' ? 'ano' : 'mês'} no cartão. Cancele quando quiser.</span></span>${ic('depois')}</a>
-      <a class="forma" ${cartao('uma')}>${ic('cartao', 26)}<span><b>Crédito ou débito, uma vez</b><span>Libera ${tempo}. Não renova sozinho.</span></span>${ic('depois')}</a>
+      <button class="forma" data-c="pagarCartao" data-href="${window.PREVIA ? '#pagarcartao-auto' : `cartao.html?modo=auto&periodo=${periodo}`}">${ic('renova', 26)}<span><b>Crédito com renovação automática</b><span>${reais(valor)} por ${periodo === 'anual' ? 'ano' : 'mês'} no cartão. Cancele quando quiser.</span></span>${ic('depois')}</button>
+      <button class="forma" data-c="pagarCartao" data-href="${window.PREVIA ? '#pagarcartao-uma' : `cartao.html?modo=uma&periodo=${periodo}`}">${ic('cartao', 26)}<span><b>Crédito ou débito, uma vez</b><span>Libera ${tempo}. Não renova sozinho.</span></span>${ic('depois')}</button>
       <p class="peq cinza">Pagamento processado pelo Mercado Pago. O site não vê nem guarda o número do cartão.</p></div></section>`;
   },
   pagarcartao(modo) { // só na prévia: no site hospedado, quem abre é cartao.html
@@ -503,6 +507,7 @@ const telas = {
     if (!S.eu) return precisaEntrar('Entre para ver sua conta');
     return `${casca('conta')}<section class="faixa"><div class="entrada"><h1>Minha conta</h1><div class="caixa pilha"><div><b>${esc(S.eu.nome)}</b><br><span class="cinza">${esc(S.eu.email)}</span></div><div>Plano <b>${S.eu.admin ? 'Admin (Pro liberado)' : S.eu.total ? 'Pro' : 'Grátis'}</b>${S.eu.validade && S.eu.total && !S.eu.renova ? ', até ' + quando(S.eu.validade) : ''}${S.eu.renova ? `<br><span class="cinza">${S.eu.renova.situacao === 'ativa' ? `Renova sozinho por ${reais(S.eu.renova.valor)}${S.eu.renova.proxima ? `. Próxima cobrança em ${quando(S.eu.renova.proxima)}` : ''}.` : 'Renovação pausada porque a cobrança no cartão falhou.'}</span>` : ''}</div><div class="linha">${S.eu.renova ? '<button data-c="cancelarRenovacao">Cancelar renovação</button>' : temPro() ? S.eu.total && S.eu.validade && !S.eu.admin ? '<a class="bt sol" href="#pagar">Renovar</a>' : '' : '<a class="bt sol" href="#planos">Assinar o Pro</a>'}${S.eu.admin ? '<a class="bt" href="#admin">Administração</a>' : ''}<button data-c="sair">Sair</button><button data-c="sairTodos">Sair de todos os aparelhos</button></div></div>
     ${BizuFoto.blocoConta(S.eu)}
+    ${window.BizuCpf ? window.BizuCpf.blocoContaHTML(S.eu) : ''}
     ${window.BizuRanking ? (window.BizuRanking._ctx({ S, api, esc, ic, n1, avisar }), window.BizuRanking.blocoContaHTML(S.eu.rankingOculto)) : ''}
     ${window.PREVIA ? '' : `<h2>Trocar senha</h2><form data-f="trocarSenha"><label>Senha atual<input id="atual" name="atual" type="password" autocomplete="current-password" required></label><label>Nova senha<input id="nova" name="nova" type="password" autocomplete="new-password" minlength="8" required></label><p class="erro" role="alert"></p><button>Trocar senha</button></form>`}
     ${S.eu.admin ? '' : '<button class="liso" style="color:var(--errado);justify-self:start" data-c="excluirConta">Excluir minha conta e meus dados</button>'}</div></section>`;
@@ -566,9 +571,14 @@ const leitor = { zoom: 1 }; let pdfjs;
 function fecharLeitor() { leitor.olho?.disconnect(); leitor.doc?.loadingTask.destroy(); Object.assign(leitor, { doc: null, olho: null, aula: null, ps: null, zoom: 1, toda: false }); }
 async function carregarMaterial(a) {
   fecharLeitor(); leitor.aula = a; const cx = $('#leitor'); if (!cx) return; cx.innerHTML = '<p>Abrindo…</p>'; const vale = () => leitor.aula === a && cx.isConnected;
+  // material premium: CPF na 1a vez (marca d'agua nome+CPF+data no servidor)
+  if (a.premium && S.eu && !window.PREVIA && !(await garantirCpf('baixar'))) {
+    if (vale()) cx.innerHTML = `<div class="vazio"><h3>Falta seu CPF</h3><p class="cinza">Pra abrir o material do Pro, informe o CPF uma única vez — ele vai na marca d'água contra cópia e revenda.</p><button data-c="tentarMaterial">Informar CPF e abrir</button></div>`;
+    return;
+  }
   try {
     if (window.PREVIA) { const m = window.PREVIA.material(a); if (!m) return cx.innerHTML = '<div class="vazio"><h3>No site hospedado, este material abre aqui</h3><p class="cinza">A prévia traz completos os PDFs "Crase sem medo" e "CTB: números que caem" e a Lei de Tortura.</p></div>', undefined; if (m.imagens) return montarPaginas(cx, m.imagens.map(src => ({ src, r: 1123 / 794 }))); leitor.ps = m.lei; return pintarLei(); }
-    const r = a.url?.startsWith('/pdf/') ? await fetch(a.url) : await buscarMaterial('?id=' + encodeURIComponent(a.id)); if (!vale()) return; if (!r.ok) throw new Error((await r.json().catch(() => ({}))).erro || 'Não foi possível abrir.');
+    const r = (!a.premium && a.url?.startsWith('/pdf/')) ? await fetch(a.url) : await buscarMaterial('?id=' + encodeURIComponent(a.id)); // premium sempre pelo servidor: trava CPF + marca nome/CPF/data if (!vale()) return; if (!r.ok) throw new Error((await r.json().catch(() => ({}))).erro || 'Não foi possível abrir.');
     if (a.tipo === 'lei') { const ps = await r.json(); if (!vale()) return; leitor.ps = ps; return pintarLei(); }
     const dados = await r.arrayBuffer(); if (!vale()) return;
     await carregarPdfjs();
@@ -683,13 +693,15 @@ const cliques = {
   async reiniciarCaderno(b) { if (!confirmar(b)) return; await api('editarCaderno', { id: b.dataset.id, reiniciar: true }); avisar('Desempenho zerado'); abrir(); },
   async apagarCaderno(b) { if (confirmar(b)) { await api('apagarCaderno', { id: b.dataset.id }); if (F.caderno === b.dataset.id) F = {}; avisar('Caderno apagado'); ir('cadernos'); } },
 zoom: b => { leitor.zoom = Math.min(3, Math.max(1, leitor.zoom + +b.dataset.z)); medirPaginas(); }, leiToda: () => { leitor.toda = !leitor.toda; pintarLei(); }, tentarMaterial: () => carregarMaterial(leitor.aula),
-  irPagar(b) { periodo = b.dataset.p; if (S.pagamento.ativo) return ir('pagar'); return cliques.assinar(b); },
-  async pagarPix(b) { b.disabled = true; try { telaPix(await api('pagarPix', { periodo })); } finally { b.disabled = false; } },
+  async irPagar(b) { periodo = b.dataset.p; if (S.eu && !(await garantirCpf('assinar'))) return; if (S.pagamento.ativo) return ir('pagar'); return cliques.assinar(b); },
+  async pagarCartao(b) { if (!(await garantirCpf('assinar'))) return; location.href = b.dataset.href; },
+  async informarCpf() { if (await garantirCpf('conta')) { avisar('CPF salvo. Obrigado! 💀'); abrir(); } },
+  async pagarPix(b) { if (!(await garantirCpf('assinar'))) return; b.disabled = true; try { telaPix(await api('pagarPix', { periodo })); } finally { b.disabled = false; } },
   async simular(b) { const p = await window.PREVIA.simular(b.dataset.m, b.dataset.id, periodo); await recarregar(); ir('pago'); },
   async cancelarRenovacao(b) { if (!confirmar(b)) return; const r = await api('cancelarRenovacao'); await recarregar(); await abrir(); avisar(`Renovação cancelada. Seu acesso continua até ${quando(r.validade)}`); },
   async cancelarRenovacaoDe(b) { if (!confirmar(b)) return; await api('cancelarRenovacaoDe', { id: b.dataset.id }); avisar('Renovação cancelada'); abrir(); },
   async assinar(b) {
-    if (!S.eu) return ir('cadastro'); const r = await api('assinar', { periodo: b.dataset.p }); vez++;
+    if (!S.eu) return ir('cadastro'); if (!(await garantirCpf('assinar'))) return; const r = await api('assinar', { periodo: b.dataset.p }); vez++;
     tela.innerHTML = `<section class="faixa"><div class="entrada"><h1>Falta só o pagamento</h1><div class="caixa amarela"><p>Plano Pro ${r.pedido.periodo}</p><p class="preco">${reais(r.pedido.valor)}</p></div>${r.linkPagamento ? `<a class="bt forte" href="${esc(r.linkPagamento)}" target="_blank" rel="noopener">Pagar agora</a>` : ''}${r.pix ? `<div class="pilha"><h3>Pagar com Pix</h3><code>${esc(r.pix)}</code><button data-c="copiar" data-t="${esc(r.pix)}">Copiar chave Pix</button></div>` : ''}${!r.pix && !r.linkPagamento ? '<p class="erro">O pagamento ainda não foi configurado. O administrador define a chave Pix ou o link em Administração, Configurações.</p>' : ''}<p class="cinza">Seu acesso é liberado assim que o pagamento for conferido. Acompanhe pelo painel.</p><a class="bt" href="#painel">Ir para o painel</a></div></section>`; scrollTo(0, 0);
   },
   async copiar(b) { try { await navigator.clipboard.writeText(b.dataset.t); avisar('Copiado'); } catch { avisar('Selecione o texto e copie manualmente'); } },
@@ -809,7 +821,7 @@ zoom: b => { leitor.zoom = Math.min(3, Math.max(1, leitor.zoom + +b.dataset.z));
   cancelarProvaPdf: () => { ADM.editandoProvaPdf = null; abrir(); },
   async removerArquivoProva(b) { if (!confirmar(b)) return; await api('adminProvaRemoverArquivo', { id: b.dataset.id, qual: b.dataset.qual }); avisar('Arquivo removido'); abrir(); },
   async excluirProvaPdf(b) { if (!confirmar(b)) return; await api('adminProvaExcluir', { id: b.dataset.id }); ADM.editandoProvaPdf = null; avisar('Prova excluída (questões continuam no banco)'); abrir(); },
-  baixarProvaPdf: b => window.BizuBancas?.baixar({ banca: b.dataset.banca, orgao: b.dataset.orgao, cargo: b.dataset.cargo, ano: Number(b.dataset.ano) || null }, b.dataset.qual, { api, avisar }),
+  baixarProvaPdf: b => window.BizuBancas?.baixar({ banca: b.dataset.banca, orgao: b.dataset.orgao, cargo: b.dataset.cargo, ano: Number(b.dataset.ano) || null }, b.dataset.qual, { api, avisar, garantirCpf }),
   exportarCsvPagamentos: () => { const csv = BizuAdmin.csvPagamentos(ADM.pagMetricas?.transacoes || []); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' })); a.download = 'pagamentos-bizu.csv'; a.click(); URL.revokeObjectURL(a.href); },
   editar: async b => { if (b.dataset.k === 'questoes') { editando = b.dataset.id ? { ...await api('verQuestao', { id: b.dataset.id }) } : {}; return abrir().then(() => scrollTo(0, 0)); } if (b.dataset.k === 'noticias') { editando = b.dataset.id ? { ...await api('noticia', { id: b.dataset.id }) } : {}; return abrir().then(() => scrollTo(0, 0)); } const l = S[b.dataset.k]; editando = l.find(x => x.id === b.dataset.id) || {}; abrir().then(() => scrollTo(0, 0)); },
   async apagarItem(b) { if (!confirmar(b)) return; await api('apagar', { colecao: b.dataset.k, id: b.dataset.id }); await recarregar(); abrir(); },

@@ -1,5 +1,5 @@
 /* PROTECAO-MATERIAL: marca d'água e bloqueios anti-cópia nas aulas PREMIUM
-   (PDF, lei e vídeo do plano Total). Arquivo autocontido: não altera
+   (PDF, lei e vídeo do plano Pro). Arquivo autocontido: não altera
    app.js/api.js/estilo.css/material-fix.js; usa só o estado que o app já
    expõe (S.eu, S.aulas, #leitor, .player) e classes próprias com estilo
    inline. Aula GRÁTIS não ganha marca nem bloqueio nenhum.
@@ -26,7 +26,7 @@
    apontada para o monitor. Isto é dissuasão + rastreabilidade: quem vazar
    um print entrega junto o próprio nome/e-mail. A trava de verdade é o
    servidor (Edge Function material), que não entrega o arquivo a quem não
-   tem plano Total/admin. */
+   tem plano Pro/admin. */
 (function () {
   'use strict';
 
@@ -49,8 +49,10 @@
   function identidadeDe(eu) {
     var nome = eu && typeof eu.nome === 'string' ? eu.nome.trim() : '';
     var email = eu && typeof eu.email === 'string' ? eu.email.trim() : '';
-    if (nome && email) return nome + ' · ' + email;
-    return nome || email || 'Aluno Bizu Militar';
+    // CPF so mascarado na tela; o inteiro vai no PDF baixado (servidor)
+    var cpf = eu && typeof eu.cpfMascarado === 'string' ? eu.cpfMascarado : '';
+    var partes = [nome, cpf ? 'CPF ' + cpf : '', email].filter(Boolean);
+    return partes.length ? partes.join(' · ') : 'Aluno Bizu Militar';
   }
 
   function escaparXml(s) {
