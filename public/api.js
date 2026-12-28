@@ -402,6 +402,20 @@ async function api(acao, corpo = {}) {
     // Excluir simulado cronometrado/modelo: só o dono, sem devolver a
     // cota semanal do free (migration-simulado-cronometrado-excluir.sql)
     if (acao === 'simuladoExcluir') return rpcNome('simulado_excluir', { p_id: corpo.id || '' });
+    // Trilha Bizurada (Pro) + Fórum (trilha-forum.js): RPCs próprias;
+    // cada uma confere login/plano/autoria no servidor — free recebe
+    // só {pro:false,bloqueado:true} da trilha, sem os dados.
+    if (acao === 'trilhaObter') return rpcNome('trilha_obter', { p_concurso: corpo.concurso ?? null });
+    if (acao === 'trilhaEscolher') return rpcNome('trilha_escolher', { p_concurso: corpo.concurso ?? null });
+    if (acao === 'trilhaMarcarDia') return rpcNome('trilha_marcar_dia', { p_concurso: corpo.concurso ?? null, p_dia: corpo.dia, p_feito: !!corpo.feito });
+    if (acao === 'forumListar') return rpcNome('forum_listar', { p_categoria: corpo.categoria ?? null });
+    if (acao === 'forumTopico') return rpcNome('forum_topico', { p_id: corpo.id });
+    if (acao === 'forumCriarTopico') return rpcNome('forum_criar_topico', { p_categoria: corpo.categoria ?? null, p_titulo: corpo.titulo || '', p_texto: corpo.texto || '' });
+    if (acao === 'forumResponder') return rpcNome('forum_responder', { p_topico: corpo.topico, p_texto: corpo.texto || '' });
+    if (acao === 'forumMelhorResposta') return rpcNome('forum_melhor_resposta', { p_topico: corpo.topico, p_resposta: corpo.resposta ?? null });
+    if (acao === 'forumDenunciar') return rpcNome('forum_denunciar', { p_topico: corpo.topico ?? null, p_resposta: corpo.resposta ?? null, p_motivo: corpo.motivo || '' });
+    if (acao === 'forumRemover') return rpcNome('forum_remover', { p_topico: corpo.topico ?? null, p_resposta: corpo.resposta ?? null });
+    if (acao === 'forumDenunciasAdmin') return rpcNome('forum_denuncias_admin', {});
     return rpc(acao, corpo);
   } catch (e) {
     if (e instanceof Error) throw e;

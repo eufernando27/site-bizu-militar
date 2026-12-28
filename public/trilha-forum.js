@@ -1,0 +1,981 @@
+/* TRILHA BIZURADA (Pro) + FÓRUM (front).
+   Trilha: estudo ordenado dia a dia do curso escolhido (Dia 1, Dia 2...),
+   cada dia com blocos matéria+assunto que abrem as questões filtradas
+   (ctx.estudar, voltando pra #trilha), marcar dia feito e o edital
+   verticalizado ao lado com assunto feito riscado. Quem manda é o
+   servidor (RPCs trilha_*): free/visitante nem chama a RPC de dados —
+   vê só a vitrine com cadeado e CTA pro plano Pro.
+   Fórum: categorias em chips, tópicos, respostas, melhor resposta,
+   denúncia e remoção (autor/admin), denúncias pro admin. Visitante vê
+   convite pra entrar/criar conta, sem chamar RPC. Todo texto de aluno
+   passa por esc() — nada de HTML do usuário.
+   Integração: app.js passa { S, api, esc, ic, n1, avisar, estudar, ir,
+   temPro, reais, quando, avatar } e liga as rotas #trilha, #forum e
+   #forum-<id>. Botões próprios usam data-tf="acao", formulários
+   data-tf-form="nome" e o seletor de curso data-tf-change="curso"
+   (data-c/data-f/data-m são do app.js). As telas devolvem o HTML na
+   hora (com estado "carregando") e repintam só a própria raiz
+   (#tf-raiz) quando a RPC responde ou depois de cada ação — sem
+   depender de hashchange nem recarregar a página. */
+(function () {
+  'use strict';
+
+  var escPadrao = function (v) {
+    return String(v == null ? '' : v).replace(/[&<>\"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', "'": '&#39;' }[c];
+    });
+  };
+
+  var ctx = null;
+  var geracao = 0; // invalida resposta atrasada de uma tela que já saiu
+
+  function esc(v) { return (ctx && ctx.esc || escPadrao)(v); }
+  function avisar(m) { if (ctx && ctx.avisar) ctx.avisar(m); }
+  function ic(nome, tam) {
+    return ctx && ctx.ic ? ctx.ic(nome, tam || 20) : '';
+  }
+  function n1(n, s, p) {
+    n = Number(n) || 0;
+    return ctx && ctx.n1 ? ctx.n1(n, s, p) : n + ' ' + (n === 1 ? s : p);
+  }
+  function logado() { return !!(ctx && ctx.S && ctx.S.eu); }
+  function admin() { return !!(logado() && ctx.S.eu.admin); }
+  function temPro() {
+    if (ctx && typeof ctx.temPro === 'function') return !!ctx.temPro();
+    return !!(logado() && (ctx.S.eu.total || ctx.S.eu.admin));
+  }
+  function avatarHTML(nome, foto) {
+    if (ctx && typeof ctx.avatar === 'function') {
+      return ctx.avatar(nome, foto, 'pequena');
+    }
+    if (typeof window !== 'undefined' && window.BizuFoto && window.BizuFoto.avatar) {
+      return window.BizuFoto.avatar(nome, foto, 'pequena');
+    }
+    var inicial = (String(nome || '?').trim() || '?')[0].toUpperCase();
+    return '<span class="avatar pequena">' + esc(inicial) + '</span>';
+  }
+  function precoPro() {
+    var precos = ctx && ctx.S && ctx.S.site && ctx.S.site.precos;
+    if (!precos || !precos.mensal || !ctx.reais) return '';
+    return ctx.reais(precos.mensal);
+  }
+  // "há 5 min" / "há 2 h" / "há 3 dias"; mais velho vira a data
+  function tempo(v) {
+    if (!v) return '';
+    var t = Date.parse(v);
+    if (isNaN(t)) return ctx && ctx.quando ? ctx.quando(v) : '';
+    var seg = Math.floor((Date.now() - t) / 1000);
+    if (seg < 60) return 'agora mesmo';
+    if (seg < 3600) return 'há ' + Math.floor(seg / 60) + ' min';
+    if (seg < 86400) return 'há ' + Math.floor(seg / 3600) + ' h';
+    var dias = Math.floor(seg / 86400);
+    if (dias < 30) return 'há ' + n1(dias, 'dia', 'dias');
+    return ctx && ctx.quando ? ctx.quando(v)
+      : new Date(t).toLocaleDateString('pt-BR');
+  }
+  function pintar(html) {
+    if (typeof document === 'undefined') return false;
+    var raiz = document.getElementById('tf-raiz');
+    if (!raiz) return false;
+    raiz.innerHTML = html;
+    return true;
+  }
+  function naRota(esperada) {
+    return typeof location === 'undefined' ||
+      location.hash.slice(1) === esperada;
+  }
+  function erroMsg(e, padrao) {
+    return (e && e.message) || padrao || 'Algo deu errado. Tente de novo.';
+  }
+  function cabeca(titulo, icone, sub, selo) {
+    return '<section class="faixa amarela"><div class="pilha">' +
+      '<h1 class="tf-titulo">' + ic(icone, 30) + esc(titulo) +
+      (selo ? ' <span class="selo preto">' + esc(selo) + '</span>' : '') +
+      '</h1><p>' + sub + '</p></div></section>';
+  }
+  function carregandoHTML(rotulo) {
+    return '<section class="faixa"><div class="vazio" role="status">' +
+      '<p class="tf-esperando"><i></i>' + esc(rotulo) + '</p></div></section>';
+  }
+  function erroHTML(mensagem, acaoRetry, voltaHref, voltaRotulo) {
+    return '<section class="faixa"><div class="vazio">' +
+      '<h3>Não deu pra carregar</h3><p class="cinza">' + esc(mensagem) + '</p>' +
+      '<div class="linha">' +
+      '<button class="sol" data-tf="' + acaoRetry + '">Tentar de novo</button>' +
+      (voltaHref ? '<a class="bt" href="' + voltaHref + '">' +
+        esc(voltaRotulo) + '</a>' : '') +
+      '</div></div></section>';
+  }
+
+  /* ================= TRILHA BIZURADA ================= */
+
+  var trilha = { dados: null, erro: '', carregando: false, aba: 'dias' };
+
+  function vitrineTrilhaHTML() {
+    var preco = precoPro();
+    var exemplos = [
+      ['Dia 1', 'Português + Raciocínio Lógico'],
+      ['Dia 2', 'História + Geografia'],
+      ['Dia 3', 'Direito Constitucional + Administrativo'],
+    ];
+    var cta = logado()
+      ? '<a class="bt sol" href="#planos">' + ic('cadeado', 18) +
+        'Assinar o Pro e abrir minha trilha</a>' +
+        '<a class="bt" href="#questoes">Treinar questões grátis</a>'
+      : '<a class="bt sol" href="#cadastro">Criar conta grátis</a>' +
+        '<a class="bt" href="#planos">' + ic('cadeado', 18) +
+        'Ver o plano Pro</a>';
+    return cabeca('Trilha Bizurada', 'trilha',
+      'Nada de ficar perdido no edital: a trilha monta <b>o que estudar ' +
+      'em cada dia</b>, na ordem certa, até fechar o conteúdo do seu ' +
+      'concurso. Você só abre, resolve e marca o dia como feito.', 'Pro') +
+      '<section class="faixa"><div class="pilha" style="gap:22px">' +
+      '<div class="tf-exemplos">' + exemplos.map(function (e) {
+        return '<article class="caixa tf-exemplo">' +
+          '<span class="selo">' + ic('cadeado', 14) + 'Pro</span>' +
+          '<h3>' + esc(e[0]) + '</h3><p class="cinza">' + esc(e[1]) + '</p>' +
+          '</article>';
+      }).join('') + '</div>' +
+      '<div class="caixa"><h2>Como funciona</h2><ul class="tf-lista">' +
+      '<li><b>Dia a dia ordenado:</b> cada dia junta as matérias e os ' +
+      'assuntos certos, sem você precisar montar cronograma.</li>' +
+      '<li><b>Resolver direto:</b> cada bloco abre as questões daquele ' +
+      'assunto, já filtradas.</li>' +
+      '<li><b>Edital verticalizado:</b> o edital inteiro do curso ao ' +
+      'lado, com o assunto feito riscado conforme você avança.</li>' +
+      '<li><b>Progresso e sequência:</b> veja quantos dias já fechou e ' +
+      'mantenha a sequência de estudos.</li></ul>' +
+      '<p class="cinza">A Trilha Bizurada faz parte do <b>plano Pro</b>' +
+      (preco ? ', por <b>' + esc(preco) + ' por mês</b>' : '') +
+      ', junto com questões sem limite, ponto fraco, revisão completa ' +
+      'e simulados.</p>' +
+      '<div class="linha">' + cta + '</div></div>' +
+      '</div></section>';
+  }
+
+  function seletorCursoHTML(dados) {
+    var cursos = dados.cursos || [];
+    var atual = dados.curso ? String(dados.curso.id) : '';
+    var opcoes = '<option value=""' + (atual ? '' : ' selected') +
+      '>Escolha seu concurso…</option>' + cursos.map(function (c) {
+        var rotulo = [c.nome, c.cargo].filter(Boolean).join(' — ');
+        return '<option value="' + esc(c.id) + '"' +
+          (String(c.id) === atual ? ' selected' : '') + '>' +
+          esc(rotulo) + '</option>';
+      }).join('');
+    return '<div class="caixa tf-curso"><label>Seu concurso' +
+      '<select data-tf-change="curso" aria-label="Escolher o concurso da trilha">' +
+      opcoes + '</select></label>' +
+      '<p class="peq cinza">A trilha é montada a partir do edital deste ' +
+      'curso. Troque quando quiser: os dias e o edital mudam junto.</p></div>';
+  }
+
+  function blocoHTML(b) {
+    var questoes = Number(b.questoes) || 0;
+    return '<div class="tf-bloco"><div class="tf-bloco-texto">' +
+      '<b>' + esc(b.materia) + '</b>' +
+      (b.assunto ? '<span>' + esc(b.assunto) + '</span>' : '') +
+      '<small class="cinza">' +
+      (questoes ? n1(questoes, 'questão', 'questões')
+                : 'sem questões neste assunto ainda') + '</small></div>' +
+      (questoes
+        ? '<button class="sol mini" data-tf="resolver" data-materia="' +
+          esc(b.materia) + '" data-assunto="' + esc(b.assunto || '') +
+          '">Resolver</button>'
+        : '') +
+      '</div>';
+  }
+
+  function diaHTML(d, proximoDia) {
+    var proximo = proximoDia != null && Number(d.dia) === Number(proximoDia);
+    return '<article class="caixa tf-dia' + (d.feito ? ' tf-dia-feito' : '') +
+      (proximo ? ' tf-dia-proximo' : '') + '" id="tf-dia-' + esc(d.dia) + '">' +
+      '<div class="tf-dia-cabeca"><h3>Dia ' + esc(d.dia) + '</h3>' +
+      (d.ciclo != null && d.ciclo !== ''
+        ? '<span class="selo">Ciclo ' + esc(d.ciclo) + '</span>' : '') +
+      (proximo ? '<span class="selo preto">Seu próximo dia</span>' : '') +
+      (d.feito ? '<span class="selo tf-selo-feito">' + ic('certo', 14) +
+        'Feito</span>' : '') +
+      '</div>' +
+      '<div class="tf-blocos">' +
+      (d.blocos || []).map(blocoHTML).join('') + '</div>' +
+      '<button class="' + (d.feito ? 'mini' : 'forte mini') +
+      '" data-tf="marcar-dia" data-dia="' + esc(d.dia) +
+      '" aria-pressed="' + !!d.feito + '">' +
+      (d.feito ? 'Feito — toque pra desmarcar' : 'Marcar dia como feito') +
+      '</button></article>';
+  }
+
+  function editalHTML(edital) {
+    if (!edital || !edital.length) {
+      return '<div class="caixa"><h2>Edital verticalizado</h2>' +
+        '<p class="cinza">O edital deste curso ainda está sendo montado.</p></div>';
+    }
+    return '<div class="caixa tf-edital"><h2>Edital verticalizado</h2>' +
+      '<p class="peq cinza">Assunto feito aparece riscado, conforme você ' +
+      'fecha os dias da trilha.</p>' +
+      edital.map(function (m) {
+        var assuntos = m.assuntos || [];
+        var feitos = assuntos.filter(function (a) { return a.feito; }).length;
+        return '<div class="tf-edital-materia"><h3>' + esc(m.materia) +
+          ' <small class="cinza">' + feitos + '/' + assuntos.length +
+          '</small></h3><ul class="tf-edital-assuntos">' +
+          assuntos.map(function (a) {
+            return '<li class="' + (a.feito ? 'tf-feito' : '') + '">' +
+              '<span class="tf-check">' +
+              (a.feito ? ic('certo', 15) : '') + '</span>' +
+              '<span class="tf-assunto-nome">' + esc(a.assunto) + '</span>' +
+              (a.questoes ? '<small class="cinza">' +
+                n1(a.questoes, 'questão', 'questões') + '</small>' : '') +
+              '</li>';
+          }).join('') + '</ul></div>';
+      }).join('') + '</div>';
+  }
+
+  function trilhaHTML(dados) {
+    dados = dados || {};
+    var curso = dados.curso || null;
+    var sub = curso
+      ? 'Sua trilha de <b>' + esc([curso.nome, curso.cargo].filter(Boolean)
+          .join(' — ')) + '</b>: abra o dia, resolva os blocos e marque ' +
+        'como feito. Bizu de quem estuda todo dia. 💀'
+      : 'Escolha seu concurso e a trilha monta <b>o que estudar em cada ' +
+        'dia</b>, na ordem do edital.';
+    var html = cabeca('Trilha Bizurada', 'trilha', sub, 'Pro') +
+      '<section class="faixa"><div class="pilha" style="gap:20px">' +
+      seletorCursoHTML(dados);
+
+    if (!(dados.cursos || []).length) {
+      return html + '<div class="vazio"><h3>Nenhum curso com trilha ainda</h3>' +
+        '<p class="cinza">Assim que um curso ganhar trilha, ele aparece ' +
+        'aqui pra você escolher.</p>' +
+        '<a class="bt sol" href="#questoes">Treinar questões</a></div>' +
+        '</div></section>';
+    }
+    if (!curso) {
+      return html + '<div class="vazio">' + ic('trilha', 34) +
+        '<h3>Escolha seu concurso pra começar</h3>' +
+        '<p class="cinza">Selecione o curso no campo acima e sua trilha ' +
+        'dia a dia aparece aqui, com o edital verticalizado ao lado.</p>' +
+        '</div></div></section>';
+    }
+
+    var dias = dados.dias || [];
+    var prog = dados.progresso || {};
+    var feitos = Number(prog.feitos) || 0;
+    var total = Number(prog.total) || dias.length;
+    var percentual = prog.percentual != null
+      ? Math.max(0, Math.min(100, Math.round(Number(prog.percentual) || 0)))
+      : (total ? Math.round(feitos / total * 100) : 0);
+    var sequencia = Number(prog.sequencia) || 0;
+    var proximoDia = prog.proximoDia;
+
+    html += '<div class="caixa tf-progresso"><div class="numeros tf-numeros">' +
+      '<div><b>' + feitos + '/' + total + '</b>dias feitos</div>' +
+      '<div><b>' + percentual + '%</b>da trilha</div>' +
+      '<div><b>' + sequencia + '</b>' +
+      (sequencia === 1 ? 'dia de sequência' : 'dias de sequência') +
+      '</div></div>' +
+      '<div class="tf-pista" role="progressbar" aria-valuenow="' + percentual +
+      '" aria-valuemin="0" aria-valuemax="100" aria-label="Progresso da trilha">' +
+      '<i style="width:' + percentual + '%"></i></div>' +
+      (proximoDia != null
+        ? '<div class="linha"><span>Seu próximo dia é o <b>Dia ' +
+          esc(proximoDia) + '</b>.</span>' +
+          '<button class="sol mini" data-tf="ir-proximo" data-dia="' +
+          esc(proximoDia) + '">Ir pro Dia ' + esc(proximoDia) +
+          '</button></div>'
+        : total && feitos >= total
+          ? '<p><b>Trilha completa! 💀</b> Você fechou todos os dias ' +
+            'deste curso. Agora é revisão e simulado.</p>' +
+            '<div class="linha"><a class="bt sol" href="#simulado">' +
+            'Fazer um simulado</a><a class="bt" href="#revisao">' +
+            'Revisar as erradas</a></div>'
+          : '') +
+      '</div>';
+
+    if (!dias.length) {
+      return html + '<div class="vazio"><h3>A trilha deste curso ainda ' +
+        'está sendo montada</h3><p class="cinza">Volte em breve — ou ' +
+        'treine questões enquanto isso.</p>' +
+        '<a class="bt sol" href="#questoes">Treinar questões</a></div>' +
+        '</div></section>';
+    }
+
+    html += '<div class="tf-abas" role="tablist" aria-label="Trilha ou edital">' +
+      '<button role="tab" data-tf="aba" data-aba="dias" aria-selected="' +
+      (trilha.aba !== 'edital') + '">Dias da trilha</button>' +
+      '<button role="tab" data-tf="aba" data-aba="edital" aria-selected="' +
+      (trilha.aba === 'edital') + '">Edital verticalizado</button></div>' +
+      '<div class="tf-grade" data-aba="' + esc(trilha.aba) + '">' +
+      '<div class="tf-dias">' +
+      dias.map(function (d) { return diaHTML(d, proximoDia); }).join('') +
+      '</div><aside class="tf-lado">' + editalHTML(dados.edital) +
+      '</aside></div></div></section>';
+    return html;
+  }
+
+  function pintarTrilha() {
+    if (trilha.carregando && !trilha.dados) {
+      return pintar(cabeca('Trilha Bizurada', 'trilha',
+        'Montando seu dia a dia de estudos…', 'Pro') +
+        carregandoHTML('Carregando sua trilha…'));
+    }
+    if (trilha.erro && !trilha.dados) {
+      return pintar(cabeca('Trilha Bizurada', 'trilha',
+        'Seu dia a dia de estudos, na ordem do edital.', 'Pro') +
+        erroHTML(trilha.erro, 'trilha-retry'));
+    }
+    if (trilha.dados && trilha.dados.bloqueado) {
+      return pintar(vitrineTrilhaHTML());
+    }
+    return pintar(trilhaHTML(trilha.dados || {}));
+  }
+
+  function aplicarTrilha(r) {
+    if (r && (r.cursos || r.dias || r.curso !== undefined || r.bloqueado)) {
+      trilha.dados = r;
+      return true;
+    }
+    return false;
+  }
+
+  async function carregarTrilha(g) {
+    trilha.carregando = true;
+    trilha.erro = '';
+    pintarTrilha();
+    try {
+      var atual = trilha.dados && trilha.dados.curso
+        ? trilha.dados.curso.id : null;
+      var r = await ctx.api('trilhaObter', { concurso: atual });
+      if (g !== geracao || !naRota('trilha')) return;
+      aplicarTrilha(r);
+    } catch (e) {
+      if (g !== geracao || !naRota('trilha')) return;
+      trilha.erro = erroMsg(e, 'Não deu pra carregar sua trilha agora.');
+      if (trilha.dados) avisar(trilha.erro);
+    } finally {
+      if (g === geracao) {
+        trilha.carregando = false;
+        if (naRota('trilha')) pintarTrilha();
+      }
+    }
+  }
+
+  function telaTrilha(c) {
+    ctx = c;
+    var g = ++geracao;
+    if (!temPro()) {
+      // vitrine: free/visitante não chama RPC de dados da trilha
+      trilha.dados = null;
+      trilha.erro = '';
+      trilha.carregando = false;
+      return '<div id="tf-raiz">' + vitrineTrilhaHTML() + '</div>';
+    }
+    trilha.carregando = true;
+    trilha.erro = '';
+    var html = '<div id="tf-raiz">' +
+      cabeca('Trilha Bizurada', 'trilha',
+        'Montando seu dia a dia de estudos…', 'Pro') +
+      carregandoHTML('Carregando sua trilha…') + '</div>';
+    setTimeout(function () { carregarTrilha(g); }, 0);
+    return html;
+  }
+
+  /* ================= FÓRUM ================= */
+
+  var forum = {
+    categoria: '', categorias: [], topicos: [],
+    carregando: false, erro: '', novoAberto: false,
+    denunciasAberto: false, denuncias: null,
+    denunciasCarregando: false, denunciasErro: '',
+  };
+  var topicoAtual = { id: null, dados: null, carregando: false, erro: '' };
+
+  function vitrineForumHTML() {
+    return cabeca('Fórum', 'forum',
+      'Dúvida numa questão, bizu de prova, papo com quem estuda pro ' +
+      'mesmo concurso: o fórum é a sala de estudos da comunidade.') +
+      '<section class="faixa"><div class="vazio">' + ic('pessoa', 34) +
+      '<h3>Entre pra participar do fórum</h3>' +
+      '<p class="cinza">Com a conta grátis você abre tópicos, responde ' +
+      'os colegas e marca a melhor resposta das suas dúvidas.</p>' +
+      '<div class="linha"><a class="bt sol" href="#cadastro">' +
+      'Criar conta grátis</a><a class="bt" href="#entrar">' +
+      'Já tenho conta</a></div></div></section>';
+  }
+
+  function chipsHTML() {
+    var total = forum.categorias.reduce(function (s, c) {
+      return s + (Number(c.topicos) || 0);
+    }, 0);
+    var chip = function (id, nome, qtd) {
+      return '<button class="chip" data-tf="categoria" data-id="' + esc(id) +
+        '" aria-pressed="' + (String(forum.categoria) === String(id)) + '">' +
+        esc(nome) + ' <small>' + (Number(qtd) || 0) + '</small></button>';
+    };
+    return '<div class="tf-chips" role="group" aria-label="Categorias do fórum">' +
+      chip('', 'Todas', total) +
+      forum.categorias.map(function (c) {
+        return chip(c.id, c.nome, c.topicos);
+      }).join('') + '</div>';
+  }
+
+  function novoTopicoHTML() {
+    if (!forum.novoAberto) return '';
+    var opcoes = forum.categorias.map(function (c) {
+      return '<option value="' + esc(c.id) + '"' +
+        (String(forum.categoria) === String(c.id) ? ' selected' : '') +
+        '>' + esc(c.nome) + '</option>';
+    }).join('');
+    return '<form class="caixa tf-form" data-tf-form="novo-topico">' +
+      '<h2>Novo tópico</h2>' +
+      '<label>Categoria<select name="categoria" required>' +
+      (opcoes || '<option value="">Nenhuma categoria disponível</option>') +
+      '</select></label>' +
+      '<label>Título<input name="titulo" maxlength="120" required ' +
+      'placeholder="Ex.: Como vocês estudam crase?"></label>' +
+      '<label>Texto<textarea name="texto" maxlength="4000" required ' +
+      'placeholder="Explique sua dúvida ou compartilhe o bizu. ' +
+      'Sem link de venda, sem ofensa — a comunidade agradece."></textarea></label>' +
+      '<p class="tf-erro" role="alert"></p>' +
+      '<div class="linha"><button class="sol" type="submit">' +
+      'Publicar tópico</button>' +
+      '<button type="button" data-tf="novo-topico">Cancelar</button></div>' +
+      '</form>';
+  }
+
+  function denunciasHTML() {
+    if (!admin() || !forum.denunciasAberto) return '';
+    var corpo;
+    if (forum.denunciasCarregando) {
+      corpo = '<p class="cinza" role="status">Carregando denúncias…</p>';
+    } else if (forum.denunciasErro) {
+      corpo = '<p class="tf-erro" role="alert">' + esc(forum.denunciasErro) +
+        '</p><button class="mini" data-tf="denuncias">Tentar de novo</button>';
+    } else {
+      var lista = forum.denuncias;
+      var itens = Array.isArray(lista) ? lista
+        : (lista && (lista.denuncias || lista.itens)) || [];
+      corpo = itens.length ? itens.map(function (d) {
+        d = d || {};
+        var topicoId = d.topicoId != null ? d.topicoId
+          : (typeof d.topico === 'string' || typeof d.topico === 'number'
+            ? d.topico : null);
+        var titulo = d.topicoTitulo || d.titulo ||
+          (topicoId != null ? 'Tópico ' + topicoId : 'Denúncia');
+        var quem = d.denunciante || d.autor || d.nome || '';
+        var texto = d.texto || d.respostaTexto || '';
+        return '<div class="tf-denuncia"><b>' + esc(titulo) + '</b>' +
+          '<span class="peq cinza">' +
+          [quem ? 'denunciado por ' + quem : '', tempo(d.criadoEm)]
+            .filter(Boolean).map(esc).join(' · ') + '</span>' +
+          (d.motivo ? '<p><b>Motivo:</b> ' + esc(d.motivo) + '</p>' : '') +
+          (texto ? '<p class="cinza tf-texto">' + esc(texto) + '</p>' : '') +
+          (topicoId != null
+            ? '<a class="bt mini" href="#forum-' + esc(topicoId) +
+              '">Abrir o tópico</a>' : '') +
+          '</div>';
+      }).join('')
+        : '<p class="cinza">Nenhuma denúncia pendente. 💀</p>';
+    }
+    return '<div class="caixa tf-denuncias"><h2>Denúncias do fórum</h2>' +
+      corpo + '</div>';
+  }
+
+  function topicoLinhaHTML(t) {
+    return '<a class="tf-topico" href="#forum-' + esc(t.id) + '">' +
+      avatarHTML(t.autor, t.autorFoto) +
+      '<span class="tf-topico-miolo"><b>' + esc(t.titulo) + '</b>' +
+      '<small class="cinza">' +
+      [t.autor, tempo(t.atualizadoEm || t.criadoEm)]
+        .filter(Boolean).map(esc).join(' · ') + '</small>' +
+      '<span class="tf-topico-selos">' +
+      (t.categoriaNome ? '<span class="selo">' + esc(t.categoriaNome) +
+        '</span>' : '') +
+      (t.temMelhor ? '<span class="selo tf-selo-feito">' + ic('certo', 14) +
+        'Melhor resposta</span>' : '') +
+      (t.meu ? '<span class="selo preto">seu tópico</span>' : '') +
+      '</span></span>' +
+      '<span class="tf-topico-respostas"><b>' +
+      (Number(t.respostas) || 0) + '</b><small>' +
+      ((Number(t.respostas) || 0) === 1 ? 'resposta' : 'respostas') +
+      '</small></span></a>';
+  }
+
+  function forumListaHTML() {
+    var html = cabeca('Fórum', 'forum',
+      'Dúvida numa questão, bizu de prova, papo com quem estuda pro ' +
+      'mesmo concurso. Respeito sempre — quem ajuda, sobe junto.') +
+      '<section class="faixa"><div class="pilha" style="gap:18px">' +
+      '<div class="linha entre">' + chipsHTML() +
+      '<div class="linha">' +
+      (admin() ? '<button class="mini" data-tf="denuncias" aria-pressed="' +
+        forum.denunciasAberto + '">' +
+        (forum.denunciasAberto ? 'Fechar denúncias' : 'Ver denúncias') +
+        '</button>' : '') +
+      '<button class="sol" data-tf="novo-topico" aria-expanded="' +
+      forum.novoAberto + '">+ Novo tópico</button></div></div>' +
+      novoTopicoHTML() + denunciasHTML();
+    if (forum.carregando) {
+      html += '<div class="vazio" role="status">' +
+        '<p class="tf-esperando"><i></i>Carregando tópicos…</p></div>';
+    } else if (forum.erro) {
+      html += '<div class="vazio"><h3>Não deu pra carregar o fórum</h3>' +
+        '<p class="cinza">' + esc(forum.erro) + '</p>' +
+        '<button class="sol" data-tf="forum-retry">Tentar de novo</button></div>';
+    } else if (!forum.topicos.length) {
+      html += '<div class="vazio"><h3>Nenhum tópico por aqui ainda</h3>' +
+        '<p class="cinza">Abra o primeiro: uma dúvida, um bizu de estudo ' +
+        'ou como você está se preparando.</p>' +
+        '<button class="sol" data-tf="novo-topico">Abrir o primeiro tópico</button></div>';
+    } else {
+      html += '<div class="tf-topicos">' +
+        forum.topicos.map(topicoLinhaHTML).join('') + '</div>';
+    }
+    return html + '</div></section>';
+  }
+
+  function pintarForumLista() { return pintar(forumListaHTML()); }
+
+  async function carregarForum(g) {
+    forum.carregando = true;
+    forum.erro = '';
+    pintarForumLista();
+    try {
+      var r = await ctx.api('forumListar',
+        { categoria: forum.categoria || null });
+      if (g !== geracao || !naRota('forum')) return;
+      forum.categorias = (r && r.categorias) || [];
+      forum.topicos = (r && r.topicos) || [];
+    } catch (e) {
+      if (g !== geracao || !naRota('forum')) return;
+      forum.erro = erroMsg(e, 'Não deu pra carregar o fórum agora.');
+      forum.topicos = [];
+    } finally {
+      if (g === geracao) {
+        forum.carregando = false;
+        if (naRota('forum')) pintarForumLista();
+      }
+    }
+  }
+
+  function acoesPostHTML(tipo, id, meu) {
+    // tipo: 'topico' | 'resposta'
+    var botoes = '';
+    if (!meu) {
+      botoes += '<button class="liso mini" data-tf="denunciar" data-tipo="' +
+        tipo + '" data-id="' + esc(id == null ? '' : id) +
+        '">Denunciar</button>';
+    }
+    if (meu || admin()) {
+      botoes += '<button class="liso mini tf-apagar" data-tf="remover" ' +
+        'data-tipo="' + tipo + '" data-id="' + esc(id == null ? '' : id) +
+        '">Apagar</button>';
+    }
+    return botoes ? '<div class="linha tf-acoes">' + botoes + '</div>' : '';
+  }
+
+  function respostaHTML(r, topico) {
+    var podeMelhor = (topico.meu || admin()) && !r.melhor;
+    return '<article class="caixa tf-resposta' +
+      (r.melhor ? ' tf-resposta-melhor' : '') + '">' +
+      '<div class="tf-post-cabeca">' + avatarHTML(r.autor, r.autorFoto) +
+      '<span><b>' + esc(r.autor) + '</b>' +
+      (r.meu ? ' <span class="selo preto">você</span>' : '') +
+      '<br><small class="cinza">' + esc(tempo(r.criadoEm)) + '</small></span>' +
+      (r.melhor ? '<span class="selo tf-selo-feito tf-melhor-selo">' +
+        ic('certo', 14) + 'Melhor resposta</span>' : '') +
+      '</div>' +
+      '<p class="tf-texto">' + esc(r.texto) + '</p>' +
+      '<div class="linha tf-acoes">' +
+      (podeMelhor
+        ? '<button class="sol mini" data-tf="melhor" data-id="' + esc(r.id) +
+          '">' + ic('certo', 15) + 'Marcar como melhor resposta</button>'
+        : '') +
+      (!r.meu
+        ? '<button class="liso mini" data-tf="denunciar" data-tipo="resposta" ' +
+          'data-id="' + esc(r.id) + '">Denunciar</button>' : '') +
+      (r.meu || admin()
+        ? '<button class="liso mini tf-apagar" data-tf="remover" ' +
+          'data-tipo="resposta" data-id="' + esc(r.id) + '">Apagar</button>'
+        : '') +
+      '</div></article>';
+  }
+
+  function forumTopicoHTML(dados) {
+    var t = (dados && dados.topico) || {};
+    var respostas = ((dados && dados.respostas) || []).slice();
+    // melhor resposta primeiro, o resto na ordem que o servidor mandou
+    respostas.sort(function (a, b) {
+      return (b.melhor ? 1 : 0) - (a.melhor ? 1 : 0);
+    });
+    return '<section class="faixa"><div class="pilha" style="gap:18px">' +
+      '<p><a href="#forum">← Voltar pro fórum</a></p>' +
+      '<article class="caixa tf-post">' +
+      (t.categoriaNome ? '<span class="selo">' + esc(t.categoriaNome) +
+        '</span>' : '') +
+      '<h1 class="tf-topico-titulo">' + esc(t.titulo) + '</h1>' +
+      '<div class="tf-post-cabeca">' + avatarHTML(t.autor, t.autorFoto) +
+      '<span><b>' + esc(t.autor) + '</b>' +
+      (t.meu ? ' <span class="selo preto">você</span>' : '') +
+      '<br><small class="cinza">' + esc(tempo(t.criadoEm)) + '</small></span></div>' +
+      '<p class="tf-texto">' + esc(t.texto) + '</p>' +
+      acoesPostHTML('topico', t.id, t.meu) +
+      '</article>' +
+      '<h2>' + n1(respostas.length, 'resposta', 'respostas') + '</h2>' +
+      (respostas.length
+        ? respostas.map(function (r) { return respostaHTML(r, t); }).join('')
+        : '<p class="cinza">Ninguém respondeu ainda. Seja o primeiro a ' +
+          'ajudar. 💀</p>') +
+      '<form class="caixa tf-form" data-tf-form="responder">' +
+      '<h2>Sua resposta</h2>' +
+      '<label>Resposta<textarea name="texto" maxlength="4000" required ' +
+      'placeholder="Responda com respeito e, se puder, explique o porquê.">' +
+      '</textarea></label>' +
+      '<p class="tf-erro" role="alert"></p>' +
+      '<div class="linha"><button class="sol" type="submit">' +
+      'Publicar resposta</button></div></form>' +
+      '</div></section>';
+  }
+
+  function pintarTopico() {
+    if (topicoAtual.carregando && !topicoAtual.dados) {
+      return pintar(cabeca('Fórum', 'forum', 'Abrindo o tópico…') +
+        carregandoHTML('Carregando o tópico…'));
+    }
+    if (topicoAtual.erro && !topicoAtual.dados) {
+      return pintar(cabeca('Fórum', 'forum', 'Dúvidas e papo com alunos.') +
+        erroHTML(topicoAtual.erro, 'topico-retry', '#forum', 'Voltar pro fórum'));
+    }
+    return pintar(forumTopicoHTML(topicoAtual.dados || {}));
+  }
+
+  async function carregarTopico(g, id, manter) {
+    topicoAtual.carregando = true;
+    topicoAtual.erro = '';
+    if (!manter) topicoAtual.dados = null;
+    pintarTopico();
+    try {
+      var r = await ctx.api('forumTopico', { id: id });
+      if (g !== geracao || !naRota('forum-' + id)) return;
+      topicoAtual.dados = r;
+    } catch (e) {
+      if (g !== geracao || !naRota('forum-' + id)) return;
+      topicoAtual.erro = erroMsg(e, 'Não deu pra abrir este tópico.');
+      if (topicoAtual.dados) avisar(topicoAtual.erro);
+    } finally {
+      if (g === geracao) {
+        topicoAtual.carregando = false;
+        if (naRota('forum-' + id)) pintarTopico();
+      }
+    }
+  }
+
+  function telaForum(c, id) {
+    ctx = c;
+    var g = ++geracao;
+    if (!logado()) {
+      // visitante: convite, sem chamar RPC do fórum
+      return '<div id="tf-raiz">' + vitrineForumHTML() + '</div>';
+    }
+    if (id) {
+      topicoAtual = { id: id, dados: null, carregando: true, erro: '' };
+      var htmlTopico = '<div id="tf-raiz">' +
+        cabeca('Fórum', 'forum', 'Abrindo o tópico…') +
+        carregandoHTML('Carregando o tópico…') + '</div>';
+      setTimeout(function () { carregarTopico(g, id); }, 0);
+      return htmlTopico;
+    }
+    forum.novoAberto = false;
+    forum.denunciasAberto = false;
+    forum.carregando = true;
+    forum.erro = '';
+    var html = '<div id="tf-raiz">' + forumListaHTML() + '</div>';
+    setTimeout(function () { carregarForum(g); }, 0);
+    return html;
+  }
+
+  /* ================= AÇÕES ================= */
+
+  function irPara(rota) {
+    if (ctx && ctx.ir) ctx.ir(rota);
+    else if (typeof location !== 'undefined') location.hash = rota;
+  }
+
+  async function acaoTrilha(b) {
+    var acao = b.dataset.tf;
+    if (acao === 'resolver') {
+      if (ctx && ctx.estudar) {
+        ctx.estudar({
+          materia: b.dataset.materia,
+          assunto: b.dataset.assunto || undefined,
+          voltar: { href: '#trilha', rotulo: 'Voltar para a Trilha Bizurada' },
+        });
+      }
+      return;
+    }
+    if (acao === 'aba') {
+      trilha.aba = b.dataset.aba === 'edital' ? 'edital' : 'dias';
+      var grade = document.querySelector('.tf-grade');
+      if (grade) grade.dataset.aba = trilha.aba;
+      document.querySelectorAll('[data-tf="aba"]').forEach(function (x) {
+        x.setAttribute('aria-selected',
+          String(x.dataset.aba === trilha.aba));
+      });
+      return;
+    }
+    if (acao === 'ir-proximo') {
+      var alvo = document.getElementById('tf-dia-' + b.dataset.dia);
+      if (alvo) alvo.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+    if (acao === 'trilha-retry') {
+      carregarTrilha(++geracao);
+      return;
+    }
+    if (acao === 'marcar-dia') {
+      var dia = b.dataset.dia;
+      var feito = b.getAttribute('aria-pressed') !== 'true';
+      var concurso = trilha.dados && trilha.dados.curso
+        ? trilha.dados.curso.id : null;
+      var g = geracao;
+      var rolagem = typeof window !== 'undefined' ? window.scrollY : 0;
+      b.disabled = true;
+      b.textContent = feito ? 'Marcando…' : 'Desmarcando…';
+      try {
+        var r = await ctx.api('trilhaMarcarDia',
+          { concurso: concurso, dia: isNaN(Number(dia)) ? dia : Number(dia),
+            feito: feito });
+        if (g !== geracao || !naRota('trilha')) return;
+        if (!aplicarTrilha(r)) { await carregarTrilha(g); return; }
+        pintarTrilha();
+        if (typeof window !== 'undefined') window.scrollTo(0, rolagem);
+        var novo = document.querySelector(
+          '[data-tf="marcar-dia"][data-dia="' + dia + '"]');
+        if (novo && novo.focus) novo.focus({ preventScroll: true });
+        avisar(feito ? 'Dia ' + dia + ' feito. Boa! 💀'
+                     : 'Dia ' + dia + ' desmarcado.');
+      } catch (e) {
+        if (g !== geracao || !naRota('trilha')) return;
+        pintarTrilha();
+        if (typeof window !== 'undefined') window.scrollTo(0, rolagem);
+        avisar(erroMsg(e, 'Não deu pra salvar agora. Tente de novo.'));
+      }
+    }
+  }
+
+  async function acaoForum(b) {
+    var acao = b.dataset.tf;
+    var g = geracao;
+    if (acao === 'categoria') {
+      forum.categoria = b.dataset.id || '';
+      forum.novoAberto = false;
+      carregarForum(++geracao);
+      return;
+    }
+    if (acao === 'forum-retry') { carregarForum(++geracao); return; }
+    if (acao === 'topico-retry') {
+      carregarTopico(++geracao, topicoAtual.id);
+      return;
+    }
+    if (acao === 'novo-topico') {
+      forum.novoAberto = !forum.novoAberto;
+      pintarForumLista();
+      if (forum.novoAberto) {
+        var campo = document.querySelector(
+          '[data-tf-form="novo-topico"] [name="titulo"]');
+        if (campo && campo.focus) campo.focus();
+      }
+      return;
+    }
+    if (acao === 'denuncias') {
+      forum.denunciasAberto = !forum.denunciasAberto;
+      if (!forum.denunciasAberto) { pintarForumLista(); return; }
+      forum.denunciasCarregando = true;
+      forum.denunciasErro = '';
+      pintarForumLista();
+      try {
+        var lista = await ctx.api('forumDenunciasAdmin', {});
+        if (g !== geracao || !naRota('forum')) return;
+        forum.denuncias = lista;
+      } catch (e) {
+        if (g !== geracao || !naRota('forum')) return;
+        forum.denunciasErro = erroMsg(e, 'Não deu pra carregar as denúncias.');
+      } finally {
+        if (g === geracao) {
+          forum.denunciasCarregando = false;
+          if (naRota('forum')) pintarForumLista();
+        }
+      }
+      return;
+    }
+    if (acao === 'melhor') {
+      b.disabled = true;
+      try {
+        await ctx.api('forumMelhorResposta',
+          { topico: topicoAtual.id, resposta: b.dataset.id });
+        if (g !== geracao || !naRota('forum-' + topicoAtual.id)) return;
+        avisar('Melhor resposta marcada. 💀');
+        await carregarTopico(g, topicoAtual.id, true);
+      } catch (e) {
+        b.disabled = false;
+        avisar(erroMsg(e, 'Não deu pra marcar agora.'));
+      }
+      return;
+    }
+    if (acao === 'denunciar') {
+      var motivo = typeof window !== 'undefined' && window.prompt
+        ? window.prompt('Qual o motivo da denúncia? ' +
+            '(ex.: ofensa, spam, link de venda)')
+        : null;
+      if (motivo == null || !String(motivo).trim()) return;
+      b.disabled = true;
+      try {
+        await ctx.api('forumDenunciar', {
+          topico: topicoAtual.id,
+          resposta: b.dataset.tipo === 'resposta' ? b.dataset.id : null,
+          motivo: String(motivo).trim().slice(0, 300),
+        });
+        avisar('Denúncia enviada. Obrigado por cuidar da comunidade.');
+      } catch (e) {
+        avisar(erroMsg(e, 'Não deu pra enviar a denúncia agora.'));
+      } finally {
+        b.disabled = false;
+      }
+      return;
+    }
+    if (acao === 'remover') {
+      var ehTopico = b.dataset.tipo === 'topico';
+      var ok = typeof window === 'undefined' || !window.confirm ||
+        window.confirm(ehTopico
+          ? 'Apagar este tópico e todas as respostas?'
+          : 'Apagar esta resposta?');
+      if (!ok) return;
+      b.disabled = true;
+      try {
+        await ctx.api('forumRemover', {
+          topico: topicoAtual.id,
+          resposta: ehTopico ? null : b.dataset.id,
+        });
+        if (ehTopico) {
+          avisar('Tópico apagado.');
+          irPara('forum');
+        } else {
+          avisar('Resposta apagada.');
+          if (g === geracao && naRota('forum-' + topicoAtual.id)) {
+            await carregarTopico(g, topicoAtual.id, true);
+          }
+        }
+      } catch (e) {
+        b.disabled = false;
+        avisar(erroMsg(e, 'Não deu pra apagar agora.'));
+      }
+    }
+  }
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('click', function (e) {
+      var b = e.target.closest && e.target.closest('[data-tf]');
+      if (!b || b.disabled || !ctx) return;
+      var acao = b.dataset.tf;
+      if (['resolver', 'aba', 'ir-proximo', 'trilha-retry', 'marcar-dia']
+          .indexOf(acao) >= 0) {
+        acaoTrilha(b);
+      } else {
+        acaoForum(b);
+      }
+    });
+
+    document.addEventListener('change', async function (e) {
+      var s = e.target.closest && e.target.closest('[data-tf-change="curso"]');
+      if (!s || !ctx) return;
+      var concurso = s.value;
+      if (!concurso) return;
+      var g = geracao;
+      s.disabled = true;
+      try {
+        var r = await ctx.api('trilhaEscolher', { concurso: concurso });
+        if (g !== geracao || !naRota('trilha')) return;
+        if (!aplicarTrilha(r)) { await carregarTrilha(g); return; }
+        trilha.erro = '';
+        pintarTrilha();
+        avisar('Trilha montada. Bora pro Dia 1? 💀');
+      } catch (erro) {
+        if (g !== geracao || !naRota('trilha')) return;
+        pintarTrilha(); // volta o seletor pro curso que estava valendo
+        avisar(erroMsg(erro, 'Não deu pra trocar de curso agora.'));
+      }
+    });
+
+    document.addEventListener('submit', async function (e) {
+      var f = e.target.closest && e.target.closest('[data-tf-form]');
+      if (!f || !ctx) return;
+      e.preventDefault();
+      var dados = {};
+      new FormData(f).forEach(function (v, k) { dados[k] = String(v); });
+      var botao = f.querySelector('button[type="submit"]');
+      var erroEl = f.querySelector('.tf-erro');
+      var mostrarErro = function (m) {
+        if (erroEl) erroEl.textContent = m;
+        avisar(m);
+      };
+      // desliga já: impede clique duplo e o handler genérico do app.js
+      // (data-f) de mexer no formulário — este é só nosso
+      if (botao) botao.disabled = true;
+      var g = geracao;
+      try {
+        if (f.dataset.tfForm === 'novo-topico') {
+          var titulo = (dados.titulo || '').trim();
+          var texto = (dados.texto || '').trim();
+          if (!dados.categoria) throw new Error('Escolha uma categoria.');
+          if (titulo.length < 4) {
+            throw new Error('Dê um título um pouco maior pro tópico.');
+          }
+          if (!texto) throw new Error('Escreva o texto do tópico.');
+          var r = await ctx.api('forumCriarTopico', {
+            categoria: dados.categoria, titulo: titulo, texto: texto,
+          });
+          forum.novoAberto = false;
+          avisar('Tópico publicado. 💀');
+          if (r && r.id != null) irPara('forum-' + r.id);
+          else if (naRota('forum')) carregarForum(++geracao);
+        } else if (f.dataset.tfForm === 'responder') {
+          var resposta = (dados.texto || '').trim();
+          if (!resposta) throw new Error('Escreva sua resposta.');
+          await ctx.api('forumResponder',
+            { topico: topicoAtual.id, texto: resposta });
+          avisar('Resposta publicada. 💀');
+          if (g === geracao && naRota('forum-' + topicoAtual.id)) {
+            await carregarTopico(g, topicoAtual.id, true);
+          }
+        }
+      } catch (erro) {
+        // anti-spam e outras regras do servidor caem aqui, na tela
+        mostrarErro(erroMsg(erro, 'Não deu pra publicar agora.'));
+        if (botao) botao.disabled = false;
+      }
+    });
+  }
+
+  var BizuTrilhaForum = {
+    telaTrilha: telaTrilha,
+    telaForum: telaForum,
+    _ctx: function (c) { ctx = c; },
+    _teste: {
+      vitrineTrilhaHTML: vitrineTrilhaHTML,
+      trilhaHTML: trilhaHTML,
+      vitrineForumHTML: vitrineForumHTML,
+      forumListaHTML: forumListaHTML,
+      forumTopicoHTML: forumTopicoHTML,
+      tempo: tempo,
+      _estado: function () {
+        return { trilha: trilha, forum: forum, topicoAtual: topicoAtual };
+      },
+    },
+  };
+  if (typeof window !== 'undefined') window.BizuTrilhaForum = BizuTrilhaForum;
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = BizuTrilhaForum;
+  }
+})();

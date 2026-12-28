@@ -594,3 +594,95 @@ code{background:var(--fundo);padding:3px 8px;border-radius:6px;overflow-wrap:any
 .explicacoes li{display:flex;gap:10px;align-items:flex-start}
 .explicacoes li i{flex:0 0 auto;width:26px;height:26px;border-radius:50%;border:2px solid #c0392b;color:#c0392b;display:grid;place-items:center;font-style:normal;font-weight:800;font-size:.85rem}
 .explicacoes li span{font-size:.95rem;line-height:1.45}
+
+/* Trilha Bizurada (Pro) + Fórum (trilha-forum.js) — classes tf- */
+.tf-titulo{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.tf-esperando{display:flex;align-items:center;gap:10px;font-weight:650;margin:0}
+.tf-esperando i{flex:none;width:18px;height:18px;border-radius:50%;border:3px solid var(--linha);border-top-color:var(--tinta);animation:gira 1s linear infinite}
+@media(prefers-reduced-motion:reduce){.tf-esperando i{animation:none}}
+.tf-erro{background:var(--errado-claro);color:#8c1f11;border-radius:10px;padding:10px 14px;font-weight:600;margin:0}
+.tf-erro:empty{display:none}
+.tf-exemplos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:16px}
+.tf-exemplo{display:grid;gap:8px;justify-items:start;background:var(--tinta);color:#fff;border-color:var(--tinta)}
+.tf-exemplo h3{margin:0;font-size:22px}
+.tf-exemplo .cinza{color:#d5d1c4;margin:0}
+.tf-lista{display:grid;gap:10px;margin:14px 0;padding-left:22px;max-width:72ch}
+.tf-curso{display:grid;gap:8px}
+.tf-curso label{max-width:520px}
+.tf-curso p{margin:0}
+.tf-progresso{display:grid;gap:16px;border-color:var(--tinta);box-shadow:8px 8px 0 var(--amarelo)}
+.tf-numeros{grid-template-columns:repeat(3,minmax(0,1fr))}
+.tf-pista{height:14px;background:var(--linha);border-radius:7px;overflow:hidden}
+.tf-pista i{display:block;height:100%;background:var(--amarelo);border-right:2px solid var(--tinta);transition:width .3s}
+.tf-abas{display:none}
+.tf-grade{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:22px;align-items:start}
+.tf-dias{display:grid;gap:16px}
+.tf-lado{position:sticky;top:84px}
+.tf-dia{display:grid;gap:14px;scroll-margin-top:84px}
+.tf-dia-cabeca{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.tf-dia-cabeca h3{margin:0;font-size:21px}
+.tf-dia-proximo{border-color:var(--tinta);box-shadow:8px 8px 0 var(--amarelo)}
+.tf-dia-feito{background:var(--fundo)}
+.tf-dia-feito .tf-bloco-texto b,.tf-dia-feito .tf-bloco-texto span{color:var(--cinza)}
+.tf-selo-feito{background:var(--certo-claro);color:#14532d}
+.tf-blocos{display:grid;gap:10px}
+.tf-bloco{display:flex;align-items:center;gap:14px;border:1.5px solid var(--linha);border-radius:12px;padding:12px 14px;background:var(--papel)}
+.tf-bloco-texto{flex:1;display:grid;gap:1px;min-width:0}
+.tf-bloco-texto b,.tf-bloco-texto span{overflow-wrap:anywhere}
+.tf-edital{display:grid;gap:6px;max-height:calc(100vh - 110px);overflow-y:auto}
+.tf-edital h2{margin:0}
+.tf-edital>p{margin:0 0 8px}
+.tf-edital-materia{border-top:1.5px solid var(--linha);padding:12px 0 4px}
+.tf-edital-materia h3{margin:0 0 8px;font-size:17px}
+.tf-edital-assuntos{list-style:none;margin:0;padding:0;display:grid;gap:7px}
+.tf-edital-assuntos li{display:flex;align-items:center;gap:9px;font-size:15px}
+.tf-check{flex:none;width:20px;height:20px;border:1.5px solid #b9b4a4;border-radius:6px;display:grid;place-items:center;color:var(--certo)}
+.tf-feito .tf-check{border-color:var(--certo);background:var(--certo-claro)}
+.tf-feito .tf-assunto-nome{text-decoration:line-through;color:var(--cinza)}
+.tf-assunto-nome{flex:1;overflow-wrap:anywhere}
+.tf-chips{display:flex;gap:8px;flex-wrap:wrap}
+.tf-form{display:grid;gap:14px}
+.tf-form h2{margin:0}
+.tf-topicos{display:grid}
+.tf-topico{display:flex;align-items:center;gap:14px;padding:16px 10px;border-bottom:1.5px solid var(--linha);text-decoration:none;border-radius:12px}
+.tf-topico:hover{background:var(--amarelo-claro)}
+.tf-topico-miolo{flex:1;display:grid;gap:3px;min-width:0}
+.tf-topico-miolo>b{font-size:17px;overflow-wrap:anywhere}
+.tf-topico-selos{display:flex;gap:6px;flex-wrap:wrap;margin-top:2px}
+.tf-topico-respostas{display:grid;justify-items:center;flex:none;min-width:56px}
+.tf-topico-respostas b{font-size:22px;line-height:1.1}
+.tf-topico-respostas small{color:var(--cinza)}
+.tf-post{display:grid;gap:14px;justify-items:start}
+.tf-post .tf-texto,.tf-post .tf-acoes{width:100%}
+.tf-topico-titulo{margin:0;font-size:clamp(24px,3.4vw,34px);overflow-wrap:anywhere}
+.tf-post-cabeca{display:flex;align-items:center;gap:12px;width:100%}
+.tf-post-cabeca>span{flex:1;min-width:0}
+.tf-texto{white-space:pre-line;overflow-wrap:anywhere;max-width:72ch;margin:0}
+.tf-resposta{display:grid;gap:12px}
+.tf-resposta-melhor{border-color:var(--tinta);background:var(--amarelo-claro);box-shadow:6px 6px 0 var(--amarelo)}
+.tf-melhor-selo{flex:none}
+.tf-acoes{gap:6px}
+.tf-apagar{color:var(--errado)}
+.tf-apagar:hover{background:var(--errado-claro)}
+.tf-denuncias{display:grid;gap:14px;border-color:var(--tinta)}
+.tf-denuncias h2{margin:0}
+.tf-denuncia{display:grid;gap:6px;border-top:1.5px solid var(--linha);padding-top:12px;justify-items:start}
+.tf-denuncia p{margin:0}
+@media(max-width:900px){
+  .tf-grade{grid-template-columns:minmax(0,1fr)}
+  .tf-lado{position:static}
+  .tf-edital{max-height:none;overflow:visible}
+  .tf-abas{display:grid;grid-template-columns:1fr 1fr;background:var(--fundo);border-radius:14px;padding:5px;gap:4px}
+  .tf-abas button{border:0;background:none;font-size:14px;padding:8px 10px}
+  .tf-abas [aria-selected=true]{background:var(--amarelo);color:var(--tinta)}
+  .tf-grade[data-aba="dias"] .tf-lado{display:none}
+  .tf-grade[data-aba="edital"] .tf-dias{display:none}
+}
+@media(max-width:600px){
+  .tf-numeros{gap:12px}
+  .tf-progresso{box-shadow:5px 5px 0 var(--amarelo)}
+  .tf-dia-proximo{box-shadow:5px 5px 0 var(--amarelo)}
+  .tf-bloco{align-items:flex-start}
+  .tf-topico{padding-inline:4px;gap:10px}
+  .tf-topico-respostas{min-width:44px}
+}
