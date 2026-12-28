@@ -228,7 +228,7 @@
     ocupado: false, entregando: false, avisoSalvarMostrado: false,
     pedido: { fonte: 'geral', concursoId: '', materias: [], quantidade: 20, tempoSeg: 2400 },
   };
-  var REV = { erro: '', erroCodigo: '', sessaoMax: 0, vencidas: 0, resumo: null };
+  var REV = { erro: '', erroCodigo: '', sessaoMax: 0, vencidas: 0, resumo: null, topicos: null };
   var pedidoSimuladoInicializado = false;
 
   function guardarCtx(ctx) {
@@ -597,6 +597,88 @@
 
   /* ---------- 3) tela de revisão espaçada (#revisao) ---------- */
 
+
+  // "você 56% · média dos alunos 72% · faltam 16 pontos pra média"
+  function comparativoHTML(item, ctx) {
+    var esc = escDe(ctx);
+    if (item.percentual == null) {
+      return '<span class="cinza">sem respostas suas ainda neste tópico</span>';
+    }
+    var h = '<b>você ' + item.percentual + '%</b> <span class="cinza">('
+      + (item.certas || 0) + '/' + (item.feitas || 0) + ')</span>';
+    if (item.mediaAlunos == null) {
+      return h + ' <span class="cinza">· média dos alunos ainda formando</span>';
+    }
+    var dif = item.mediaAlunos - item.percentual;
+    h += ' · média dos alunos <b>' + item.mediaAlunos + '%</b>';
+    if (dif > 0) h += ' · <b class="met-falta">faltam ' + dif + (dif === 1 ? ' ponto' : ' pontos') + ' pra média</b>';
+    else if (dif < 0) h += ' · <b class="met-acima">' + (-dif) + (dif === -1 ? ' ponto' : ' pontos') + ' acima da média 💀</b>';
+    else h += ' · <b class="met-acima">na média 💀</b>';
+    return h;
+  }
+  function barraComparativo(item) {
+    if (item.percentual == null) return '';
+    var voce = Math.max(0, Math.min(100, item.percentual));
+    var media = item.mediaAlunos == null ? null
+      : Math.max(0, Math.min(100, item.mediaAlunos));
+    return '<div class="met-comp-barra" role="img" aria-label="Você '
+      + voce + '%' + (media == null ? '' : ', média dos alunos ' + media + '%') + '">'
+      + '<i class="' + classeBarra(voce) + '" style="width:' + voce + '%"></i>'
+      + (media == null ? '' : '<span class="met-comp-media" style="left:' + media
+        + '%" title="Média dos alunos: ' + media + '%"></span>')
+      + '</div>';
+  }
+  // Onde corrigir: matérias/assuntos da fila, seu % vs média (Pro).
+  // Free: resumo + vitrine (dado detalhado nem vem do servidor).
+  function ondeCorrigirHTML(ctx) {
+    var esc = escDe(ctx), n1 = n1De(ctx);
+    var dados = REV.topicos;
+    if (!dados) return '';
+    if (dados.bloqueado) {
+      var r = dados.resumo || {};
+      return '<article class="met-card met-travado"><p class="met-etiqueta">🎯 Onde você precisa corrigir · Plano Pro</p>'
+        + '<p class="cinza">Você tem <b>' + n1(r.fila || 0, 'errada na fila', 'erradas na fila')
+        + '</b>' + (r.vencidas ? ' (' + r.vencidas + ' pra revisar hoje)' : '')
+        + '. No Pro esta tela abre por matéria e assunto: quantas erradas em cada '
+        + 'tópico, seu % de acerto, a média dos alunos e quantos pontos faltam '
+        + 'pra você chegar nela — com treino direto no tópico.</p>'
+        + '<div class="linha"><a class="bt sol" href="#planos">Ver onde corrigir no Pro</a></div></article>';
+    }
+    var materias = dados.materias || [];
+    if (!materias.length) return '';
+    var h = '<article class="met-card"><p class="met-etiqueta">🎯 Onde você precisa corrigir</p>'
+      + '<p class="peq cinza">Suas erradas separadas por matéria e assunto. '
+      + 'A barrinha branca na barra é a média dos alunos naquele tópico.</p>';
+    h += materias.map(function (m) {
+      var hm = '<div class="met-top-materia"><div class="met-grupo-topo">'
+        + '<b>' + esc(m.materia) + '</b>'
+        + '<span class="met-grupo-qtd">' + n1(m.naFila, 'na fila', 'na fila') + '</span></div>'
+        + '<p class="peq">' + comparativoHTML(m, ctx) + '</p>'
+        + barraComparativo(m)
+        + (m.assuntos || []).map(function (a) {
+          return '<div class="met-top-assunto"><div class="met-grupo-topo">'
+            + '<span>' + esc(a.assunto) + '</span>'
+            + '<span class="peq cinza">' + n1(a.naFila, 'errada na fila', 'erradas na fila')
+            + (a.vencidas ? ' · <b>' + a.vencidas + ' pra hoje</b>'
+              : a.proxima ? ' · próxima ' + dataCurta(a.proxima) : '') + '</span></div>'
+            + '<p class="peq">' + comparativoHTML(a, ctx) + '</p>'
+            + barraComparativo(a)
+            + '<div class="linha">'
+            + (a.vencidas > 0
+              ? '<button type="button" class="sol mini" data-metodo="comecarRevisaoTopico"'
+                + ' data-materia="' + esc(m.materia) + '" data-assunto="' + esc(a.assunto) + '">'
+                + 'Revisar erradas (' + a.vencidas + ')</button>'
+              : '')
+            + botaoTreinar(ctx, m.materia, a.assunto === 'Sem assunto' ? '' : a.assunto,
+                'Treinar esse tópico')
+            + '</div></div>';
+        }).join('')
+        + '</div>';
+      return hm;
+    }).join('');
+    return h + '</article>';
+  }
+
   function revisaoInnerHTML(resumo, ctx) {
     var esc = escDe(ctx), n1 = n1De(ctx);
     var rev = (resumo && resumo.revisao) || {};
@@ -631,6 +713,7 @@
     if (!principal && totalRev) {
       h += '<article class="met-card">' + conviteEscolherCurso(ctx) + '</article>';
     }
+    h += ondeCorrigirHTML(ctx);
     if (!totalRev) {
       var restantesRev = typeof rev.restantesHoje === 'number' ? rev.restantesHoje : 5;
       if (rev.vencidas > 0 && restantesRev > 0) {
@@ -699,6 +782,7 @@
     REV.erro = ''; REV.erroCodigo = '';
     try {
       var resumo = await ctx.api('metodoResumo');
+      REV.topicos = await ctx.api('revisaoTopicos').catch(function () { return null; });
       return '<div id="met-revisao-raiz">' + revisaoInnerHTML(resumo, ctx) + '</div>';
     } catch (e) {
       REV.erro = (e && e.message) || 'Não foi possível carregar sua revisão agora.';
@@ -1286,6 +1370,18 @@
         } else if (acao === 'tentarRevisao') {
           var raizRev = document.querySelector('#met-revisao-raiz');
           if (raizRev) raizRev.outerHTML = await telaRevisao(CTX);
+        } else if (acao === 'comecarRevisaoTopico') {
+          b.disabled = true;
+          var filaTop = await CTX.api('revisaoFilaTopico',
+            { materia: b.dataset.materia, assunto: b.dataset.assunto });
+          var idsTop = (filaTop && filaTop.ids) || [];
+          if (!idsTop.length) {
+            b.disabled = false;
+            avisar('Nenhuma errada vencida desse tópico agora. Você está em dia 💀');
+            return;
+          }
+          CTX.estudar({ simuladoIds: idsTop,
+            nomeCaderno: 'Revisão · ' + b.dataset.assunto + ' (' + b.dataset.materia + ')' });
         } else if (acao === 'comecarRevisao') {
           b.disabled = true;
           REV.erro = ''; REV.erroCodigo = '';

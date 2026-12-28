@@ -352,6 +352,9 @@ async function api(acao, corpo = {}) {
     // simulado cronometrado. RPCs próprias; cada uma confere login,
     // aparelho (trava anti-compartilhamento), plano e cota no servidor.
     if (acao === 'metodoResumo') return rpcNome('metodo_resumo', {});
+    if (acao === 'revisaoTopicos') return rpcNome('revisao_topicos', {});
+    if (acao === 'revisaoFilaTopico') return rpcNome('revisao_fila_topico',
+      { p_materia: corpo.materia || '', p_assunto: corpo.assunto || null, p_limite: corpo.limite ?? null });
     if (acao === 'desempenho') return rpcNome('desempenho_periodo', { p_dias: corpo.dias ?? 30 });
     if (acao === 'metodoDefinirMeta') return rpcNome('metodo_definir_meta', { p_meta: corpo.meta });
     // grupo: 'curso:<id>' | 'caderno:<id>' | 'simulado:<id>' | 'livre'

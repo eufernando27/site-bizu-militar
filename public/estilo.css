@@ -461,3 +461,14 @@ code{background:var(--fundo);padding:3px 8px;border-radius:6px;overflow-wrap:any
 .voltar-linha{grid-column:1/-1;margin-bottom:4px}
 .voltar-questoes{min-height:44px;font-weight:700}
 @media(max-width:600px){.voltar-questoes{width:100%}}
+
+/* Revisão dinâmica: onde corrigir, você vs média dos alunos */
+.met-top-materia{border-top:1.5px solid #2c2921;padding-top:12px;display:grid;gap:8px}
+.met-top-materia:first-of-type{border-top:0;padding-top:0}
+.met-top-assunto{border:1px solid #2c2921;border-radius:12px;padding:10px 12px;display:grid;gap:6px}
+.met-top-assunto button{min-height:40px}
+.met-comp-barra{position:relative;height:12px;background:#2c2921;border-radius:6px}
+.met-comp-barra>i{display:block;height:100%;border-radius:6px}
+.met-comp-media{position:absolute;top:-3px;width:3px;height:18px;background:#fff;border-radius:2px;transform:translateX(-50%)}
+.met-falta{color:#ff9d8a}
+.met-acima{color:var(--amarelo)}
