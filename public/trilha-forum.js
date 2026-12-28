@@ -676,9 +676,10 @@
     }
   }
 
-  function acoesPostHTML(tipo, id, meu) {
+  function acoesPostHTML(tipo, id, meu, autor) {
     // tipo: 'topico' | 'resposta'
-    var botoes = '';
+    var botoes = '<button class="liso mini" data-tf="responder" ' +
+      'data-autor="' + esc(autor || '') + '">Responder</button>';
     if (!meu) {
       botoes += '<button class="liso mini" data-tf="denunciar" data-tipo="' +
         tipo + '" data-id="' + esc(id == null ? '' : id) +
@@ -697,17 +698,20 @@
     return '<article class="caixa tf-resposta' +
       (r.melhor ? ' tf-resposta-melhor' : '') + '">' +
       '<div class="tf-post-cabeca">' + avatarHTML(r.autor, r.autorFoto) +
-      '<span><b>' + esc(r.autor) + '</b>' +
+      '<span class="tf-autor"><b>' + esc(r.autor) + '</b>' +
       (r.meu ? ' <span class="selo preto">você</span>' : '') +
-      '<br><small class="cinza">' + esc(tempo(r.criadoEm)) + '</small></span>' +
+      ' <small class="cinza">· ' + esc(tempo(r.criadoEm)) + '</small></span>' +
       (r.melhor ? '<span class="selo tf-selo-feito tf-melhor-selo">' +
         ic('certo', 14) + 'Melhor resposta</span>' : '') +
       '</div>' +
       '<p class="tf-texto">' + esc(r.texto) + '</p>' +
       '<div class="linha tf-acoes">' +
+      '<button class="liso mini" data-tf="responder" data-autor="' +
+      esc(r.autor || '') + '">Responder</button>' +
       (podeMelhor
-        ? '<button class="sol mini" data-tf="melhor" data-id="' + esc(r.id) +
-          '">' + ic('certo', 15) + 'Marcar como melhor resposta</button>'
+        ? '<button class="liso mini tf-melhor-bt" data-tf="melhor" data-id="' +
+          esc(r.id) + '">' + ic('certo', 13) +
+          'Marcar como melhor resposta</button>'
         : '') +
       (!r.meu
         ? '<button class="liso mini" data-tf="denunciar" data-tipo="resposta" ' +
@@ -733,13 +737,14 @@
         '</span>' : '') +
       '<h1 class="tf-topico-titulo">' + esc(t.titulo) + '</h1>' +
       '<div class="tf-post-cabeca">' + avatarHTML(t.autor, t.autorFoto) +
-      '<span><b>' + esc(t.autor) + '</b>' +
+      '<span class="tf-autor"><b>' + esc(t.autor) + '</b>' +
       (t.meu ? ' <span class="selo preto">você</span>' : '') +
-      '<br><small class="cinza">' + esc(tempo(t.criadoEm)) + '</small></span></div>' +
+      ' <small class="cinza">· ' + esc(tempo(t.criadoEm)) + '</small></span></div>' +
       '<p class="tf-texto">' + esc(t.texto) + '</p>' +
-      acoesPostHTML('topico', t.id, t.meu) +
+      acoesPostHTML('topico', t.id, t.meu, t.autor) +
       '</article>' +
-      '<h2>' + n1(respostas.length, 'resposta', 'respostas') + '</h2>' +
+      '<h2 class="tf-respostas-titulo">' +
+      n1(respostas.length, 'resposta', 'respostas') + '</h2>' +
       (respostas.length
         ? respostas.map(function (r) { return respostaHTML(r, t); }).join('')
         : '<p class="cinza">Ninguém respondeu ainda. Seja o primeiro a ' +
@@ -954,6 +959,18 @@
           forum.denunciasCarregando = false;
           if (naRota('forum')) pintarForumLista();
         }
+      }
+      return;
+    }
+    if (acao === 'responder') {
+      var campoResp = document.querySelector(
+        '[data-tf-form="responder"] [name="texto"]');
+      if (campoResp) {
+        if (!campoResp.value && b.dataset.autor) {
+          campoResp.value = '@' + b.dataset.autor + ' ';
+        }
+        campoResp.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        campoResp.focus({ preventScroll: true });
       }
       return;
     }

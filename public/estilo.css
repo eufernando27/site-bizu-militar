@@ -668,7 +668,7 @@ code{background:var(--fundo);padding:3px 8px;border-radius:6px;overflow-wrap:any
 .tf-post .tf-texto,.tf-post .tf-acoes{width:100%}
 .tf-topico-titulo{margin:0;font-size:clamp(24px,3.4vw,34px);overflow-wrap:anywhere}
 .tf-post-cabeca{display:flex;align-items:center;gap:12px;width:100%}
-.tf-post-cabeca>span{flex:1;min-width:0}
+.tf-post-cabeca>span:not(.avatar){flex:1;min-width:0}
 .tf-texto{white-space:pre-line;overflow-wrap:anywhere;max-width:72ch;margin:0}
 .tf-resposta{display:grid;gap:12px}
 .tf-resposta-melhor{border-color:var(--tinta);background:var(--amarelo-claro);box-shadow:6px 6px 0 var(--amarelo)}
@@ -681,7 +681,7 @@ code{background:var(--fundo);padding:3px 8px;border-radius:6px;overflow-wrap:any
 .tf-denuncia{display:grid;gap:6px;border-top:1.5px solid var(--linha);padding-top:12px;justify-items:start}
 .tf-denuncia p{margin:0}
 .tf-topico-linha{display:flex;align-items:center;gap:12px;padding:9px 0;border-top:1.5px dashed var(--linha)}
-.tf-topico-linha>span{flex:1;display:grid;min-width:0}
+.tf-topico-linha>span:not(.avatar){flex:1;display:grid;min-width:0}
 .tf-apostila-dia{display:grid;gap:14px;justify-items:start}
 .tf-ap-corpo{display:grid;gap:22px;width:100%}
 .tf-ap-bloco{display:grid;gap:14px}
@@ -723,4 +723,56 @@ code{background:var(--fundo);padding:3px 8px;border-radius:6px;overflow-wrap:any
   .tf-bloco{align-items:flex-start}
   .tf-topico{padding-inline:4px;gap:10px}
   .tf-topico-respostas{min-width:44px}
+}
+
+/* Avatar: nunca estica, em nenhum layout (fórum, ranking, comentários, perfil).
+   O bug era .tf-post-cabeca>span{flex:1} pegando o próprio avatar. */
+.avatar{flex:0 0 auto;aspect-ratio:1/1}
+.avatar.pequena{width:36px;height:36px;font-size:14px}
+.avatar-foto{object-fit:cover}
+.tf-post-cabeca>.avatar,.tf-topico>.avatar,.tf-topico-linha>.avatar,
+.rk-linha>.avatar,.meta>.avatar,.item>.avatar,.linha>.avatar,
+.perfil-topo>.avatar,.casca .avatar{flex:0 0 auto}
+
+/* Fórum clássico, singelo e compacto — sem quadradão */
+.tf-topicos{border-top:1.5px solid var(--linha)}
+.tf-topico{gap:10px;padding:10px 8px;border-radius:0}
+.tf-topico-miolo{gap:1px}
+.tf-topico-miolo>b{font-size:15.5px;line-height:1.35}
+.tf-topico-miolo>small{font-size:12.5px}
+.tf-topico-selos{margin-top:3px}
+.tf-topico-selos .selo{font-size:11.5px;padding:1px 7px}
+.tf-topico-respostas{min-width:44px}
+.tf-topico-respostas b{font-size:16px}
+.tf-topico-respostas small{font-size:11.5px}
+.tf-chips{gap:6px}
+.tf-chips .chip{min-height:34px;padding:4px 11px;font-size:13px}
+.tf-post,.tf-resposta{gap:8px;padding:14px 16px;border-radius:12px;font-size:15px}
+.tf-topico-titulo{font-size:clamp(20px,2.6vw,26px);line-height:1.25}
+.tf-post-cabeca{gap:9px}
+.tf-autor{font-size:14.5px;line-height:1.3}
+.tf-autor small{font-size:12.5px}
+.tf-autor .selo{font-size:11px;padding:1px 6px}
+.tf-texto{font-size:15px;line-height:1.55}
+.tf-respostas-titulo{font-size:18px}
+.tf-resposta-melhor{box-shadow:none}
+.tf-melhor-selo{font-size:11.5px;padding:1px 7px}
+.tf-acoes{gap:2px;margin-top:2px}
+.tf-acoes button{min-height:32px;padding:2px 8px;font-size:13px;font-weight:600;color:var(--cinza);border-radius:8px}
+.tf-acoes button:hover{color:var(--tinta);background:var(--amarelo-claro)}
+.tf-acoes .tf-apagar{color:var(--errado)}
+.tf-acoes .tf-melhor-bt{color:var(--certo)}
+.tf-form{gap:10px;padding:14px 16px;border-radius:12px}
+.tf-form h2{font-size:17px}
+.tf-form textarea{min-height:72px}
+.tf-denuncias{gap:10px;padding:14px 16px}
+.tf-denuncias h2{font-size:18px}
+.tf-denuncia{gap:4px;padding-top:9px;font-size:14.5px}
+/* comentários de questão no mesmo espírito compacto */
+.coment{padding:10px 0;gap:4px;font-size:15px}
+.coment .meta{gap:3px 8px;font-size:13px}
+@media(max-width:600px){
+  .tf-post,.tf-resposta,.tf-form{padding:12px}
+  .tf-topico{padding:9px 2px;gap:9px}
+  .tf-topico-respostas{min-width:38px}
 }
