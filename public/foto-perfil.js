@@ -219,7 +219,9 @@
       return new Error('Esta foto ficou grande demais. Tente outra.');
     }
     if (/row-level security|unauthorized|permission|jwt/i.test(m)) {
-      return Object.assign(new Error('Sua sessão expirou. Entre de novo para trocar a foto.'), { codigo: 'entrar' });
+      // RLS recusando NÃO prova sessão expirada (já foi policy faltando);
+      // quem chama renova a sessão e tenta de novo antes de mostrar isto.
+      return Object.assign(new Error('Não foi possível salvar a foto agora. Tente de novo.'), { codigo: 'auth' });
     }
     if (/failed to fetch|network|load failed/i.test(m)) {
       return new Error('Sem conexão. Confira a internet e tente de novo.');
@@ -232,10 +234,35 @@
       throw new Error('Não foi possível salvar a foto. Recarregue a página e tente de novo.');
     }
     const sb = globalThis.cliente();
-    const { data } = await sb.auth.getSession();
+    let { data } = await sb.auth.getSession();
+    // token vencido/vencendo (aba dormindo): renova antes do upload
+    const expira = data.session?.expires_at ? data.session.expires_at * 1000 : 0;
+    if (data.session && expira && expira - Date.now() < 60_000) {
+      const r = await sb.auth.refreshSession().catch(() => null);
+      if (r?.data?.session) data = r.data;
+    }
     const uid = data.session?.user?.id;
     if (!uid) throw Object.assign(new Error('Entre na sua conta para continuar.'), { codigo: 'entrar' });
     return { sb, uid };
+  }
+
+  /* Roda a operação do Storage; se o servidor recusar por auth/RLS,
+     renova a sessão e tenta UMA vez de novo. Só vira "entre de novo"
+     se realmente não houver sessão depois da renovação. */
+  async function comSessaoFresca(operacao) {
+    let { sb, uid } = await sessao();
+    let r = await operacao(sb, uid);
+    if (r?.error && /row-level security|unauthorized|permission|jwt|401|403/i
+        .test(String(r.error.message || r.error.status || ''))) {
+      const renovada = await sb.auth.refreshSession().catch(() => null);
+      if (!renovada?.data?.session) {
+        throw Object.assign(new Error('Sua sessão expirou. Entre de novo para trocar a foto.'), { codigo: 'entrar' });
+      }
+      uid = renovada.data.session.user.id;
+      r = await operacao(sb, uid);
+    }
+    if (r?.error) throw erroStorage(r.error);
+    return uid;
   }
 
   async function salvar(botao) {
@@ -247,11 +274,9 @@
     try {
       desenhar();
       const blob = await gerarJpeg($fp('fp-tela'));
-      const { sb, uid } = await sessao();
+      const uid = await comSessaoFresca((sb, u) => sb.storage.from('avatares')
+        .upload(u + '/foto.jpg', blob, { upsert: true, contentType: 'image/jpeg', cacheControl: '3600' }));
       const caminho = uid + '/foto.jpg';
-      const up = await sb.storage.from('avatares')
-        .upload(caminho, blob, { upsert: true, contentType: 'image/jpeg', cacheControl: '3600' });
-      if (up.error) throw erroStorage(up.error);
       const foto = caminho + '?v=' + Date.now(); // quebra o cache da foto antiga
       await globalThis.api('atualizarFoto', { foto });
       fecharEditor();
@@ -281,11 +306,9 @@
     mostrarErro('');
     botao.disabled = true;
     try {
-      const { sb, uid } = await sessao();
       // apaga o arquivo primeiro: se o passo seguinte falhar, a foto some do
       // ar do mesmo jeito e tocar em remover de novo conclui a limpeza
-      const rm = await sb.storage.from('avatares').remove([uid + '/foto.jpg']);
-      if (rm.error) throw erroStorage(rm.error);
+      await comSessaoFresca((sb, uid) => sb.storage.from('avatares').remove([uid + '/foto.jpg']));
       await globalThis.api('atualizarFoto', { foto: null });
       fecharEditor();
       aplicarFoto(null);
