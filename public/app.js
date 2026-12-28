@@ -565,6 +565,7 @@ const telas = {
   conta() {
     if (!S.eu) return precisaEntrar('Entre para ver sua conta');
     return `${casca('conta')}<section class="faixa"><div class="entrada"><h1>Minha conta</h1><div class="caixa pilha"><div><b>${esc(S.eu.nome)}</b><br><span class="cinza">${esc(S.eu.email)}</span></div><div>Plano <b>${S.eu.admin ? 'Admin (Pro liberado)' : S.eu.total ? 'Pro' : 'Grátis'}</b>${S.eu.validade && S.eu.total && !S.eu.renova ? ', até ' + quando(S.eu.validade) : ''}${S.eu.renova ? `<br><span class="cinza">${S.eu.renova.situacao === 'ativa' ? `Renova sozinho por ${reais(S.eu.renova.valor)}${S.eu.renova.proxima ? `. Próxima cobrança em ${quando(S.eu.renova.proxima)}` : ''}.` : 'Renovação pausada porque a cobrança no cartão falhou.'}</span>` : ''}</div><div class="linha">${S.eu.renova ? '<button data-c="cancelarRenovacao">Cancelar renovação</button>' : temPro() ? S.eu.total && S.eu.validade && !S.eu.admin ? '<a class="bt sol" href="#pagar">Renovar</a>' : '' : '<a class="bt sol" href="#planos">Assinar o Pro</a>'}${S.eu.admin ? '<a class="bt" href="#admin">Administração</a>' : ''}<button data-c="sair">Sair</button><button data-c="sairTodos">Sair de todos os aparelhos</button></div></div>
+    <h2>Meu nome</h2><form data-f="trocarNome"><label>Nome que aparece no ranking e nos arquivos que você baixar<input id="nome-conta" name="nome" autocomplete="name" minlength="2" maxlength="60" required value="${esc(S.eu.nome)}"></label><p class="erro" role="alert"></p><button>Salvar nome</button></form>
     ${BizuFoto.blocoConta(S.eu)}
     ${window.BizuCpf ? window.BizuCpf.blocoContaHTML(S.eu) : ''}
     ${window.BizuRanking ? (window.BizuRanking._ctx({ S, api, esc, ic, n1, avisar }), window.BizuRanking.blocoContaHTML(S.eu.rankingOculto)) : ''}
@@ -923,6 +924,7 @@ const envios = {
     await depoisDeEntrar();
   },
   trocarSenha: async (d, f) => { await api('trocarSenha', d); f.reset(); avisar('Senha trocada. Os outros aparelhos foram desconectados.'); },
+  trocarNome: async d => { const r = await api('atualizarNome', { nome: d.nome }); await recarregar(); await abrir(); avisar(`Nome atualizado para ${r.nome}. Já vale no ranking e nos próximos arquivos baixados.`); },
   esqueciSenha: async d => { await api('esqueciSenha', d); tela.innerHTML = `<section class="faixa"><div class="entrada"><div class="vazio">${ic('certo', 44)}<h1>Confira seu e-mail</h1><p>Se houver uma conta com esse e-mail, enviamos um link para definir uma nova senha. Olhe também a caixa de spam.</p><a class="bt sol" href="#entrar">Ir para entrar</a></div></div></section>`; scrollTo(0, 0); },
   definirNovaSenha: async d => { await api('definirNovaSenha', d); await recarregar(); avisar('Senha definida. Bons estudos!'); ir(S.eu?.admin ? 'admin' : 'perfil'); },
 salvarCaderno: async d => { const r = await api('criarCaderno', { nome: d.nome, quantidade: d.quantidade, ordem: d.ordem, filtros: filtrosDoCaderno() }); avisar(`Caderno criado com ${n1(r.total, 'questão', 'questões')}`); ir('caderno-' + r.id); },

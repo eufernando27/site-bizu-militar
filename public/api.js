@@ -371,6 +371,9 @@ async function api(acao, corpo = {}) {
     // CPF antifraude (migration-cpf-antifraude.sql): salvar o CPF do
     // proprio aluno e pegar nome+CPF+data pra marca do PDF do mapa.
     if (acao === 'cpfDefinir') return rpcNome('cpf_definir', { p_cpf: corpo.cpf || '' });
+    // Alterar o próprio nome (migration-alterar-nome.sql): só o dono,
+    // reflete em ranking/painel/marca d'água (perfis.nome ao vivo)
+    if (acao === 'atualizarNome') return rpcNome('atualizar_nome', { p_nome: corpo.nome || '' });
     if (acao === 'cpfParaMarca') return rpcNome('cpf_para_marca', {});
     if (acao === 'revisaoFilaTopico') return rpcNome('revisao_fila_topico',
       { p_materia: corpo.materia || '', p_assunto: corpo.assunto || null, p_limite: corpo.limite ?? null });
