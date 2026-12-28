@@ -3,8 +3,10 @@
    quiser) e 'conteudo' (ordem das materias: Portugues -> RLM -> ...).
    Modelos prontos editaveis, caixas com texto/cor, setas ligando,
    arrastar com o dedo, zoom/pan (pinca no celular, roda no desktop).
-   Caixa pode apontar pra uma materia do banco: botao resolve as
-   questoes dela e volta pro mapa.
+   Caixa pode apontar pra uma materia do banco e, opcionalmente, pra
+   um assunto dela (ex. Lingua Portuguesa -> Estrutura de Palavras):
+   botao resolve as questoes filtradas e volta pro mapa. Sem assunto,
+   vale a materia toda. Assuntos vem de S.materias[m].assuntos.
    Quem manda nas regras e o servidor (migration-meu-mapa.sql):
    gratis tem 1 mapa e 1 download de PDF; Pro/admin ilimitado.
    O PDF e montado aqui e SEMPRE sai com marca d'agua do site
@@ -43,9 +45,16 @@
     return 'n' + Date.now().toString(36) + (seq++).toString(36) +
       Math.random().toString(36).slice(2, 6);
   }
-  function caixa(texto, x, y, cor, materia) {
+  function caixa(texto, x, y, cor, materia, assunto) {
     return { id: uid(), texto: texto, x: x, y: y,
-             cor: cor || 'branco', materia: materia || '' };
+             cor: cor || 'branco', materia: materia || '',
+             assunto: assunto || '' };
+  }
+  // assuntos reais da materia no banco: [[nome, quantidade], ...]
+  function assuntosDe(materia) {
+    var m = ctx && ctx.S && ctx.S.materias && ctx.S.materias[materia];
+    return Object.entries((m && m.assuntos) || {})
+      .sort(function (a, b) { return b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR'); });
   }
   function seta(de, para) { return { id: uid(), de: de.id || de, para: para.id || para }; }
 
@@ -455,7 +464,7 @@
       '<button class="mini" data-mapa="salvar">Salvar</button>' +
       '<button class="forte mini" data-mapa="baixar">⬇ Baixar PDF</button></div>' +
       '<p class="peq cinza mapa-dica">Arraste as caixas com o dedo. Toque numa caixa pra editar o texto, ' +
-      'a cor e ligar a matéria. Arraste o fundo pra mover o mapa; pinça pra dar zoom.</p>' +
+      'a cor e ligar a matéria e o assunto. Arraste o fundo pra mover o mapa; pinça pra dar zoom.</p>' +
       '<div class="mapa-palco" id="mapa-palco"><div class="mapa-mundo" id="mapa-mundo"></div></div>' +
       '<div id="mapa-painel"></div></section>';
   }
@@ -468,7 +477,8 @@
       'min-height:' + alturaNo(n) + 'px;background:' + cor.fundo +
       ';color:' + cor.texto + '">' +
       '<span>' + esc(n.texto).replace(/\n/g, '<br>') + '</span>' +
-      (n.materia ? '<i class="mapa-q" title="Abre questões de ' + esc(n.materia) + '">Q</i>' : '') +
+      (n.materia ? '<i class="mapa-q" title="Abre questões de ' +
+        esc(n.assunto || n.materia) + '">Q</i>' : '') +
       '</div>';
   }
   function setasHTML() {
@@ -534,9 +544,23 @@
         return '<option value="' + esc(m) + '"' +
           (n.materia === m ? ' selected' : '') + '>' + esc(m) + '</option>';
       }).join('') + '</select></label>' +
+      (n.materia
+        ? '<label>Assunto ligado (opcional)<select id="mapa-assunto">' +
+          '<option value="">Matéria toda</option>' +
+          assuntosDe(n.materia).map(function (par) {
+            return '<option value="' + esc(par[0]) + '"' +
+              (n.assunto === par[0] ? ' selected' : '') + '>' +
+              esc(par[0]) + ' (' + par[1] + ')</option>';
+          }).join('') +
+          (n.assunto && !assuntosDe(n.materia).some(function (par) {
+              return par[0] === n.assunto; })
+            ? '<option value="' + esc(n.assunto) + '" selected>' +
+              esc(n.assunto) + '</option>' : '') +
+          '</select></label>'
+        : '') +
       '<div class="linha">' +
       (n.materia ? '<button class="sol mini" data-mapa="treinar">Resolver questões de ' +
-        esc(n.materia) + '</button>' : '') +
+        esc(n.assunto || n.materia) + '</button>' : '') +
       '<button class="mini" data-mapa="ligar">↗ Ligar a partir daqui</button>' +
       '<button class="mini" data-mapa="duplicar">Duplicar caixa</button>' +
       '<button class="liso mini" data-mapa="excluirCaixa">Excluir caixa</button>' +
@@ -551,7 +575,11 @@
       pintarSoSetas(); agendarSalvar();
     });
     document.getElementById('mapa-materia').addEventListener('change', function (ev) {
-      n.materia = ev.target.value; pintar(); agendarSalvar();
+      n.materia = ev.target.value; n.assunto = ''; pintar(); agendarSalvar();
+    });
+    var selAssunto = document.getElementById('mapa-assunto');
+    if (selAssunto) selAssunto.addEventListener('change', function (ev) {
+      n.assunto = ev.target.value; pintar(); agendarSalvar();
     });
   }
   function status(txt) {
@@ -772,7 +800,7 @@
     },
     duplicar: function () {
       var n = noSel(); if (!n) return;
-      var copia = caixa(n.texto, n.x + 36, n.y + 36, n.cor, n.materia);
+      var copia = caixa(n.texto, n.x + 36, n.y + 36, n.cor, n.materia, n.assunto);
       E.dados.nos.push(copia); E.sel = copia.id;
       pintar(); agendarSalvar();
     },
@@ -793,6 +821,7 @@
       var n = noSel(); if (!n || !n.materia) return;
       salvar(true).catch(function () {}).then(function () {
         ctx.estudar({ materia: n.materia,
+          assunto: n.assunto || undefined,
           voltar: { href: '#mapa-' + E.id, rotulo: 'Voltar para o meu mapa' } });
       });
     },
@@ -852,7 +881,7 @@
   var apiPublica = { tela: tela,
     _teste: { MODELOS: MODELOS, emBranco: emBranco, svgDoMapa: svgDoMapa,
               jpegParaPdf: jpegParaPdf, linhasDe: linhasDe,
-              alturaNo: alturaNo, limites: limites } };
+              alturaNo: alturaNo, limites: limites, assuntosDe: assuntosDe } };
   if (typeof window !== 'undefined') window.BizuMapa = apiPublica;
   if (typeof module !== 'undefined' && module.exports) module.exports = apiPublica;
 })();
