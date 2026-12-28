@@ -306,6 +306,7 @@ async function api(acao, corpo = {}) {
     if (acao === 'adminVisitasIp') return rpcNome('admin_visitas_ip', { p_dias: corpo.dias || 30, p_busca: corpo.busca || '', p_limite: corpo.limite || 100 });
     if (acao === 'adminBloquearIp') return rpcNome('admin_bloquear_ip', { p_ip: corpo.ip, p_bloquear: corpo.bloquear !== false, p_motivo: corpo.motivo || null });
     if (acao === 'adminDispositivos') return rpcNome('admin_dispositivos', {});
+    if (acao === 'adminRankingSuspeitos') return rpcNome('admin_ranking_suspeitos', {});
     if (acao === 'adminRevogarDispositivos') return rpcNome('admin_revogar_dispositivos', { p_usuario: corpo.usuario || corpo.email || '' });
     if (acao === 'adminPagamentosMetricas') return rpcNome('admin_pagamentos_metricas', { p_de: corpo.de || null, p_ate: corpo.ate || null });
     // PDFs de bancas anteriores: a Edge Function provas-anteriores confere

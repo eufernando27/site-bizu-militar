@@ -67,8 +67,7 @@
       '<p>Quem mais acertar questões de segunda a domingo fica no topo. ' +
       'Zera toda segunda-feira — semana nova, chance nova pra todo mundo.' +
       (semana ? ' <b>Semana de ' + semana + '.</b>' : '') + '</p>' +
-      '<p class="peq">Conta só a primeira resposta de cada questão na ' +
-      'semana: refazer a mesma não soma de novo.</p></div></section>';
+      '<p class="peq">Conta só a primeira resposta de cada questão na vida — refazer é treino e não pontua. Questões geradas pelo Caveira IA não valem ponto, e o teto é de 300 questões pontuáveis por dia.</p></div></section>';
 
     var corpo = '';
     if (!r.top || !r.top.length) {

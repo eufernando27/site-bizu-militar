@@ -35,6 +35,7 @@
     ['noticias', 'Notícias'],
     ['alunos', 'Usuários'],
     ['visitas', 'Visitas e IPs'],
+    ['ranking', 'Ranking anti-fraude'],
     ['pedidos', 'Pagamentos'],
     ['config', 'Configurações'],
   ];
