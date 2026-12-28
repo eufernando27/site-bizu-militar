@@ -92,7 +92,8 @@
   function textoNota(r) {
     r = r || {};
     var titulo = r.titulo || 'Simulado Bizu Militar';
-    var percentual = r.percentual != null ? r.percentual : pc(r.certas || 0, r.total || 0);
+    var respondidas = r.respondidas != null ? r.respondidas : (r.certas || 0) + (r.erradas || 0);
+    var percentual = r.percentual != null ? r.percentual : pc(r.certas || 0, respondidas);
     return '💀 Fiz ' + (r.certas || 0) + '/' + (r.total || 0) + ' no simulado "' + titulo
       + '" do Bizu Militar — nota ' + notaBR(r.nota) + ' (' + percentual + '% de acertos)! '
       + 'Bora treinar também?';
@@ -1001,7 +1002,7 @@
       h += '<div class="met-confirmar" role="alert"><p><b>Entregar o simulado?</b> '
         + (brancas > 0
           ? 'Você deixou ' + brancas + (brancas === 1 ? ' questão' : ' questões') + ' em branco — '
-            + (brancas === 1 ? 'ela conta' : 'elas contam') + ' como errada na nota.'
+            + (brancas === 1 ? 'ela não conta' : 'elas não contam') + ' no seu desempenho — só as respondidas contam.'
           : 'Você respondeu todas as questões. 💀')
         + ' Depois de entregar não dá pra mudar.</p>'
         + '<div class="linha"><button type="button" class="sol" data-metodo="confirmarEntrega"'
@@ -1021,15 +1022,16 @@
 
   function resultadoHTML(ctx) {
     var esc = escDe(ctx), r = SIM.resultado || {};
-    var percentual = r.percentual != null ? r.percentual : pc(r.certas || 0, r.total || 0);
+    var respondidas = r.respondidas != null ? r.respondidas : (r.certas || 0) + (r.erradas || 0);
+    var percentual = r.percentual != null ? r.percentual : pc(r.certas || 0, respondidas);
     var h = heroSimulado(r.revisaoBloqueada
       ? 'Resultado do seu simulado — nota e % geral no grátis; revisão comentada no Pro.'
       : 'Resultado do seu simulado — confira a revisão comentada questão por questão.')
       + '<section class="faixa"><div class="pilha">' + erroHTML(SIM.erro, SIM.erroCodigo)
       + '<article class="met-card met-resultado"><p class="met-etiqueta">' + esc(r.titulo || 'Simulado') + '</p>'
       + '<p class="met-nota">' + notaBR(r.nota) + '</p>'
-      + '<p><b>' + (r.certas || 0) + ' de ' + (r.total || 0) + ' certas</b> · ' + percentual + '% de acertos</p>'
-      + '<p class="cinza peq">' + (r.erradas || 0) + ' erradas · ' + (r.brancas || 0) + ' em branco'
+      + '<p><b>' + (r.certas || 0) + ' de ' + respondidas + ' respondidas certas</b> · ' + percentual + '% de acertos</p>'
+      + '<p class="cinza peq">' + (r.erradas || 0) + ' erradas · ' + (r.brancas || 0) + ' em branco (não contam no desempenho)'
       + (r.tempoUsadoSeg != null ? ' · tempo usado: ' + rotuloTempo(r.tempoUsadoSeg) : '')
       + (r.entregueEm ? ' · ' + dataBR(r.entregueEm) : '') + '</p>'
       + (r.cota && !ehTotalSim(ctx) ? '<p class="peq cinza">Plano grátis: ' + (r.cota.usadas || 0) + ' de '
@@ -1066,12 +1068,12 @@
           return '<details class="met-rev"><summary><span class="bola ' + (item.ok ? 'v' : 'x') + '" aria-hidden="true">'
             + (item.ok ? '✓' : '✗') + '</span><span class="met-rev-titulo"><b>Questão ' + (i + 1) + '</b> · '
             + esc([q.materia, q.assunto].filter(Boolean).join(' — '))
-            + '<span class="cinza peq"> — ' + (item.ok ? 'você acertou' : 'você errou') + '</span></span></summary>'
+            + '<span class="cinza peq"> — ' + (item.suaAlternativa == null ? 'você deixou em branco' : item.ok ? 'você acertou' : 'você errou') + '</span></span></summary>'
             + '<div class="met-rev-corpo">'
             + (q.apoio ? '<details class="apoio"><summary>Texto de apoio</summary><p>' + esc(q.apoio) + '</p></details>' : '')
             + '<p class="enun">' + esc(q.enunciado || '') + '</p>'
             + (q.imagem ? '<img class="figura" src="' + esc(q.imagem) + '" alt="Figura da questão">' : '')
-            + '<p>Sua resposta: <b class="' + (item.ok ? 'cv' : 'cx') + '">' + esc(textoAlt(q, item.suaAlternativa)) + '</b></p>'
+            + '<p>Sua resposta: <b class="' + (item.suaAlternativa == null ? '' : item.ok ? 'cv' : 'cx') + '">' + esc(textoAlt(q, item.suaAlternativa)) + '</b></p>'
             + '<p>Gabarito: <b class="cv">' + esc(textoAlt(q, item.gabarito)) + '</b></p>'
             + (item.comentario ? '<p class="texto"><b>Comentário:</b> ' + esc(item.comentario) + '</p>' : '')
             + (q.materia ? '<div class="linha">' + botaoTreinar(ctx, q.materia, q.assunto,
