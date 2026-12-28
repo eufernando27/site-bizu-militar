@@ -125,8 +125,16 @@ const erroRede = () => new Error('Sem conexão. Confira a internet e tente de no
 function erroRpc(error) {
   if (semConexao(error)) return erroRede();
   const codigo = ['plano', 'limite', 'entrar', 'sessao'].includes(error.hint) ? error.hint : undefined;
-  // PGRST202: função ainda não criada no banco (migration não rodada)
-  const mensagem = error.code === 'PGRST202' ? 'Este recurso ainda não foi ligado no servidor. Tente de novo em alguns minutos.' : error.message;
+  // PGRST202: função ainda não criada no banco (migration não rodada).
+  // Erro técnico do banco (SQLSTATE, constraint, coluna...) nunca vai cru
+  // pro aluno: só passa mensagem de regra do negócio (raise exception,
+  // P0001, ou com código conhecido no hint).
+  const tecnico = (error.code && error.code !== 'P0001' && !codigo)
+    || /null value|violates|constraint|relation|column|duplicate key|syntax error|does not exist|permission denied|invalid input|jwt|postgres|sqlstate/i
+      .test(String(error.message || ''));
+  const mensagem = error.code === 'PGRST202' ? 'Este recurso ainda não foi ligado no servidor. Tente de novo em alguns minutos.'
+    : tecnico ? 'Não foi possível salvar agora. Tente de novo em instantes.'
+    : error.message;
   return Object.assign(new Error(mensagem || 'Algo deu errado. Tente de novo.'), { codigo });
 }
 async function rpc(acao, corpo) {

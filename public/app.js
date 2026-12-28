@@ -63,16 +63,22 @@ function questaoHTML(q) {
     return `<li><button class="alt ${r ? (i === r.gabarito ? 'boa' : i === q.escolha ? 'ruim' : '') : q.riscos?.has(i) ? 'risco' : ''}" role="radio" aria-checked="${q.escolha === i}" data-c="escolher" data-i="${i}" ${bloco ? 'disabled' : ''}><i>${q.tipo === 'CE' ? 'CE'[i] : LETRAS[i]}</i><span>${esc(a)}</span>${r && t ? `<em>${p}%</em><u class="barra" style="width:${p}%"></u>` : ''}</button>${!bloco && q.tipo !== 'CE' ? `<button class="tesoura" data-c="riscar" data-i="${i}" aria-label="Riscar alternativa ${LETRAS[i]}" aria-pressed="${!!q.riscos?.has(i)}">${ic('tesoura', 18)}</button>` : ''}</li>`; }).join('')}</ul>
   ${r ? resultadoHTML(q, r) : `<div class="linha" style="margin-top:16px"><button class="sol" data-c="responder" ${q.escolha == null ? 'disabled' : ''}>Responder</button>${!q.vitrine && q.pessoas ? `<span class="peq cinza">Resolvida por ${n1(q.pessoas, 'pessoa', 'pessoas')}</span>` : ''}${q.vezes ? `<span class="peq cinza">Você já resolveu ${n1(q.vezes, 'vez', 'vezes')}</span>` : ''}</div>`}`}<p class="erro" role="alert" style="margin-top:12px"></p></article>`;
 }
+const proximaQuestaoHTML = q => (!q.vitrine && q === Q && ids.length)
+  ? `<div class="linha" style="margin-top:18px">${pos < ids.length - 1
+      ? `<button class="sol" data-c="proxima">Próxima questão${ic('depois')}</button>`
+      : F.caderno ? `<a class="bt sol" href="#caderno-${esc(F.caderno)}">Ver desempenho</a>` : `<a class="bt sol" href="#painel">Ver desempenho</a>`}</div>`
+  : '';
 function resultadoHTML(q, r) {
   const p = r.placar, g = q.guia || 'prof';
   return `<div class="veredito ${r.ok ? 's' : 'n'}" role="status"><b>${r.ok ? 'Você acertou' : `Você errou. Gabarito: ${q.tipo === 'CE' ? q.alternativas[r.gabarito] : LETRAS[r.gabarito]}`}</b>${p?.pessoas ? `<span>${pc(p.acertos, p.pessoas)}% acertaram de primeira</span>` : ''}</div>
   ${q.vitrine ? `<p class="texto" style="margin:16px 0">${esc(r.comentario)}</p><a class="bt forte" href="#cadastro">Criar conta grátis e continuar</a>` : `<div class="guias" role="tablist">${[['prof', 'Comentário do professor'], ['alunos', `Alunos (${r.comentarios})`], ['numeros', 'Estatísticas']].map(([k, n]) => `<button role="tab" aria-selected="${g === k}" data-c="guia" data-k="${k}">${n}</button>`).join('')}</div>
   ${g === 'prof' ? `<p class="texto">${esc(r.comentario || 'Esta questão ainda não tem comentário do professor.')}</p>` : g === 'alunos' ? comentariosHTML(q) :
-  p ? `<div class="numeros"><div><b>${p.pessoas}</b>${p.pessoas === 1 ? 'pessoa resolveu' : 'pessoas resolveram'}</div><div><b>${p.acertos}</b>acertaram</div><div><b>${p.pessoas - p.acertos}</b>erraram</div><div><b>${pc(p.acertos, p.pessoas)}%</b>de acerto</div></div><p class="peq cinza" style="margin-top:14px">Conta a primeira tentativa de cada pessoa.</p>${q.historico.length ? `<h3 style="margin-top:18px">Suas tentativas anteriores</h3>${q.historico.map(h => `<div class="item"><span class="bola ${h.ok ? 'v' : 'x'}">${ic(h.ok ? 'certo' : 'x', 16)}</span><span>${h.ok ? 'Acertou' : 'Errou'}, marcou ${q.tipo === 'CE' ? q.alternativas[h.a] : LETRAS[h.a]}</span><span class="cinza peq">${quando(h.t)}</span></div>`).join('')}` : ''}` : `<div class="vazio">${ic('cadeado', 28)}<h3>Estatísticas da questão são do plano Pro</h3><p class="cinza">Veja quantos acertaram de primeira e como as respostas se dividem entre as alternativas.</p><a class="bt sol" href="#planos">Conhecer o plano Pro</a></div>`}`}`;
+  p ? `<div class="numeros"><div><b>${p.pessoas}</b>${p.pessoas === 1 ? 'pessoa resolveu' : 'pessoas resolveram'}</div><div><b>${p.acertos}</b>acertaram</div><div><b>${p.pessoas - p.acertos}</b>erraram</div><div><b>${pc(p.acertos, p.pessoas)}%</b>de acerto</div></div><p class="peq cinza" style="margin-top:14px">Conta a primeira tentativa de cada pessoa.</p>${q.historico.length ? `<h3 style="margin-top:18px">Suas tentativas anteriores</h3>${q.historico.map(h => `<div class="item"><span class="bola ${h.ok ? 'v' : 'x'}">${ic(h.ok ? 'certo' : 'x', 16)}</span><span>${h.ok ? 'Acertou' : 'Errou'}, marcou ${q.tipo === 'CE' ? q.alternativas[h.a] : LETRAS[h.a]}</span><span class="cinza peq">${quando(h.t)}</span></div>`).join('')}` : ''}` : `<div class="vazio">${ic('cadeado', 28)}<h3>Estatísticas da questão são do plano Pro</h3><p class="cinza">Veja quantos acertaram de primeira e como as respostas se dividem entre as alternativas.</p><a class="bt sol" href="#planos">Conhecer o plano Pro</a></div>`}`}${proximaQuestaoHTML(q)}`;
 }
 const comentariosHTML = q => !q.comentarios ? '<p>Carregando comentários…</p>' : `<form data-f="comentar"><label>Seu comentário<textarea id="novo-comentario" name="texto" maxlength="2000" required placeholder="Explique como chegou à resposta ou tire uma dúvida"></textarea></label><button class="forte" style="justify-self:start">Publicar</button></form><div style="margin-top:18px">${q.comentarios.map(c => `<div class="coment"><div class="meta">${BizuFoto.avatar(c.nome, c.foto, 'pequena')}<b>${esc(c.nome)}</b><span>${quando(c.t)}</span></div><p>${esc(c.texto)}</p><div class="linha"><button class="liso mini" data-c="curtir" data-id="${esc(c.id)}" aria-pressed="${c.curti}">${ic('gosta', 18, c.curti)}${c.curtidas} <span class="peq">Útil</span></button>${c.meu || S.eu?.admin ? `<button class="liso mini" data-c="apagarComentario" data-id="${esc(c.id)}">Apagar</button>` : ''}</div></div>`).join('') || '<p class="cinza">Ninguém comentou ainda. Comece a conversa.</p>'}</div>`;
 const pintarQ = () => { const a = $('.questao'); if (a) a.outerHTML = questaoHTML(Q); };
-const erroQ = e => { const p = $('.questao .erro'); if (!p) return avisar(e.message); p.innerHTML = esc(e.message) + (['limite', 'plano'].includes(e.codigo) ? ' <a href="#planos">Ver o plano Pro</a>' : ''); };
+const erroAmigavel = e => /null value|violates|constraint|relation|column|duplicate key|syntax error|does not exist|permission denied|invalid input|jwt|postgres|sqlstate/i.test(String(e?.message || '')) ? 'Não foi possível salvar sua resposta agora. Tente de novo em instantes.' : (e?.message || 'Algo deu errado. Tente de novo.');
+const erroQ = e => { const p = $('.questao .erro'); if (!p) return avisar(erroAmigavel(e)); p.innerHTML = esc(erroAmigavel(e)) + (['limite', 'plano'].includes(e.codigo) ? ' <a href="#planos">Ver o plano Pro</a>' : ''); };
 
 /* ---------- Assistente Caveira: simulado montado a pedido ---------- */
 /* O aluno pede do jeito dele (botões ou texto livre) e o servidor monta o
@@ -632,13 +638,14 @@ const confirmar = b => { if (b.dataset.sim) return true; const t = b.innerHTML; 
 
 const cliques = {
   tentar: abrir, anterior: () => passo(-1), proxima: () => passo(1),
-  escolher: b => { Q.escolha = +b.dataset.i; Q.riscos?.delete(Q.escolha); pintarQ(); $(`[data-c=escolher][data-i="${Q.escolha}"]`)?.focus(); },
-  riscar: b => { const i = +b.dataset.i; Q.riscos ??= new Set(); Q.riscos.has(i) ? Q.riscos.delete(i) : Q.riscos.add(i); if (Q.escolha === i) Q.escolha = null; pintarQ(); $(`[data-c=riscar][data-i="${i}"]`)?.focus(); },
-  async responder() {
+  escolher: b => { if (!Q || Q.resposta) return; Q.escolha = +b.dataset.i; Q.riscos?.delete(Q.escolha); pintarQ(); $(`[data-c=escolher][data-i="${Q.escolha}"]`)?.focus(); },
+  riscar: b => { if (!Q || Q.resposta) return; const i = +b.dataset.i; Q.riscos ??= new Set(); Q.riscos.has(i) ? Q.riscos.delete(i) : Q.riscos.add(i); if (Q.escolha === i) Q.escolha = null; pintarQ(); $(`[data-c=riscar][data-i="${i}"]`)?.focus(); },
+  async responder(b) {
     if (!Q || Q.resposta || Q.escolha == null || pediu) return;
     if (!S.eu && !Q.vitrine) return ir('cadastro');
     pediu = true; const q = Q;
-    try { q.resposta = await api(q.vitrine ? 'provar' : 'responder', { id: q.id, alternativa: q.escolha, ...(F.caderno && !q.vitrine ? { caderno: F.caderno } : {}) }); if (q === Q) pintarQ(); } catch (e) { erroQ(e); } finally { pediu = false; }
+    if (b) { b.disabled = true; b.textContent = 'Salvando…'; }
+    try { q.resposta = await api(q.vitrine ? 'provar' : 'responder', { id: q.id, alternativa: q.escolha, ...(F.caderno && !q.vitrine ? { caderno: F.caderno } : {}) }); if (q === Q) pintarQ(); } catch (e) { erroQ(e); if (q === Q && !q.resposta) pintarQ(), erroQ(e); } finally { pediu = false; }
   },
   async guia(b) { Q.guia = b.dataset.k; pintarQ(); if (Q.guia === 'alunos' && !Q.comentarios) { const q = Q; q.comentarios = (await api('comentarios', { id: q.id })).itens; if (q === Q) pintarQ(); } },
   async curtir(b) { const c = await api('curtir', { id: b.dataset.id }); Q.comentarios = Q.comentarios.map(x => x.id === c.id ? c : x); b.innerHTML = `${ic('gosta', 18, c.curti)}${c.curtidas} <span class="peq">Útil</span>`; b.setAttribute('aria-pressed', c.curti); },
