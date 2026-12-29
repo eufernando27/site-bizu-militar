@@ -32,6 +32,16 @@
   var geracao = 0; // invalida resposta atrasada de uma tela que já saiu
 
   function esc(v) { return (ctx && ctx.esc || escPadrao)(v); }
+  function textoAlunoHTML(t) {
+    return window.BizuTexto ? BizuTexto.html(t, esc) : '<p>' + esc(t) + '</p>';
+  }
+  function editorTextoHTML(o) {
+    o = o || {}; o.esc = esc;
+    return window.BizuTexto ? BizuTexto.editor(o)
+      : '<textarea name="' + esc(o.name || 'texto') + '" maxlength="' +
+        (o.maxlength || 4000) + '" required placeholder="' +
+        esc(o.placeholder || '') + '"></textarea>';
+  }
   function avisar(m) { if (ctx && ctx.avisar) ctx.avisar(m); }
   function ic(nome, tam) {
     return ctx && ctx.ic ? ctx.ic(nome, tam || 20) : '';
@@ -792,9 +802,9 @@
       '</select></label>' +
       '<label>Título<input name="titulo" maxlength="120" required ' +
       'placeholder="Ex.: Como vocês estudam crase?"></label>' +
-      '<label>Texto<textarea name="texto" maxlength="4000" required ' +
-      'placeholder="Explique sua dúvida ou compartilhe o bizu. ' +
-      'Sem link de venda, sem ofensa — a comunidade agradece."></textarea></label>' +
+      '<label>Texto' + editorTextoHTML({ maxlength: 4000, required: true,
+        placeholder: 'Explique sua dúvida ou compartilhe o bizu. ' +
+          'Sem link de venda, sem ofensa — a comunidade agradece.' }) + '</label>' +
       '<p class="tf-erro" role="alert"></p>' +
       '<div class="linha"><button class="sol" type="submit">' +
       'Publicar tópico</button>' +
@@ -963,7 +973,7 @@
       (r.melhor ? '<span class="selo tf-selo-feito tf-melhor-selo">' +
         ic('certo', 14) + 'Melhor resposta</span>' : '') +
       '</div>' +
-      '<p class="tf-texto">' + esc(r.texto) + '</p>' +
+      '<div class="tf-texto">' + textoAlunoHTML(r.texto) + '</div>' +
       '<div class="linha tf-acoes">' +
       '<button class="liso mini" data-tf="responder" data-autor="' +
       esc(r.autor || '') + '">Responder</button>' +
@@ -999,7 +1009,7 @@
       '<span class="tf-autor"><b>' + esc(t.autor) + '</b>' +
       (t.meu ? ' <span class="selo preto">você</span>' : '') +
       ' <small class="cinza">· ' + esc(tempo(t.criadoEm)) + '</small></span></div>' +
-      '<p class="tf-texto">' + esc(t.texto) + '</p>' +
+      '<div class="tf-texto">' + textoAlunoHTML(t.texto) + '</div>' +
       acoesPostHTML('topico', t.id, t.meu, t.autor) +
       '</article>' +
       '<h2 class="tf-respostas-titulo">' +
@@ -1010,9 +1020,9 @@
           'ajudar. 💀</p>') +
       '<form class="caixa tf-form" data-tf-form="responder">' +
       '<h2>Sua resposta</h2>' +
-      '<label>Resposta<textarea name="texto" maxlength="4000" required ' +
-      'placeholder="Responda com respeito e, se puder, explique o porquê.">' +
-      '</textarea></label>' +
+      '<label>Resposta' + editorTextoHTML({ maxlength: 4000, required: true,
+        placeholder: 'Responda com respeito e, se puder, explique o porquê.' }) +
+      '</label>' +
       '<p class="tf-erro" role="alert"></p>' +
       '<div class="linha"><button class="sol" type="submit">' +
       'Publicar resposta</button></div></form>' +

@@ -1006,3 +1006,14 @@ code{background:var(--fundo);padding:3px 8px;border-radius:6px;overflow-wrap:any
 @media(max-width:1024px){.estudo{grid-template-rows:none}.estudo>.filtros,.estudo>.aviso-plano,.estudo>#palco{grid-row:auto}}
 .coment-respostas{margin:10px 0 0 34px;padding-left:14px;border-left:2px solid var(--linha);display:grid;gap:12px}
 .coment .responder-form{margin-top:10px}
+
+/* formatação simples de comentário/fórum (texto-formatado.js) */
+.fmt-editor{display:grid;gap:6px}
+.fmt-barra{display:flex;flex-wrap:wrap;gap:6px}
+.fmt-bt{min-height:34px;padding:4px 10px;border:1.5px solid var(--linha);border-radius:8px;background:var(--papel);color:var(--tinta);font-size:13px;cursor:pointer}
+.fmt-bt:hover{border-color:var(--tinta)}
+.fmt-grifo{background:#ffe45c;color:inherit;padding:0 3px;border-radius:3px}
+.coment-texto{overflow-wrap:anywhere;max-width:72ch}
+.coment-texto p,.tf-texto p{margin:0 0 8px;white-space:normal}
+.coment-texto p:last-child,.tf-texto p:last-child{margin-bottom:0}
+.fmt-lista{margin:0 0 8px;padding-left:22px;display:grid;gap:3px}
