@@ -38,6 +38,10 @@
     n = Number(n) || 0;
     return ctx && ctx.n1 ? ctx.n1(n, s, p) : n + ' ' + (n === 1 ? s : p);
   }
+  function semAcentoTf(v) {
+    return String(v == null ? '' : v).normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  }
   function logado() { return !!(ctx && ctx.S && ctx.S.eu); }
   function admin() { return !!(logado() && ctx.S.eu.admin); }
   function temPro() {
@@ -519,7 +523,13 @@
     }
     return '<div class="caixa tf-edital"><h2>Edital verticalizado</h2>' +
       '<p class="peq cinza">Assunto feito aparece riscado, conforme você ' +
-      'fecha os dias da trilha.</p>' +
+      'fecha os dias da trilha. Toque num assunto pra resolver as ' +
+      'questões dele.</p>' +
+      '<label class="tf-busca-edital">Pesquisar assunto' +
+      '<input type="search" data-tf-busca-edital ' +
+      'placeholder="Ex.: crase, licitação" autocomplete="off" ' +
+      'aria-label="Pesquisar assunto no edital"></label>' +
+      '<p class="peq cinza tf-edital-status" role="status" hidden></p>' +
       edital.map(function (m) {
         var assuntos = m.assuntos || [];
         var feitos = assuntos.filter(function (a) { return a.feito; }).length;
@@ -527,15 +537,24 @@
           ' <small class="cinza">' + feitos + '/' + assuntos.length +
           '</small></h3><ul class="tf-edital-assuntos">' +
           assuntos.map(function (a) {
-            return '<li class="' + (a.feito ? 'tf-feito' : '') + '">' +
+            var nome = a.questoes
+              ? '<button type="button" class="tf-assunto-nome tf-assunto-bt" ' +
+                'data-tf="resolver" data-materia="' + esc(m.materia) +
+                '" data-assunto="' + esc(a.assuntoQuestoes || a.assunto) +
+                '">' + esc(a.assunto) + '</button>'
+              : '<span class="tf-assunto-nome">' + esc(a.assunto) + '</span>';
+            return '<li class="' + (a.feito ? 'tf-feito' : '') +
+              '" data-busca="' +
+              esc(semAcentoTf(m.materia + ' ' + a.assunto)) + '">' +
               '<span class="tf-check">' +
-              (a.feito ? ic('certo', 15) : '') + '</span>' +
-              '<span class="tf-assunto-nome">' + esc(a.assunto) + '</span>' +
+              (a.feito ? ic('certo', 15) : '') + '</span>' + nome +
               (a.questoes ? '<small class="cinza">' +
                 n1(a.questoes, 'questão', 'questões') + '</small>' : '') +
               '</li>';
           }).join('') + '</ul></div>';
-      }).join('') + '</div>';
+      }).join('') +
+      '<p class="cinza tf-edital-nenhum" hidden>Nenhum assunto com esse ' +
+      'nome neste edital. Tente outra palavra.</p></div>';
   }
 
   function trilhaHTML(dados) {
@@ -1245,6 +1264,37 @@
       } else {
         acaoForum(b);
       }
+    });
+
+    document.addEventListener('input', function (e) {
+      var campo = e.target.closest &&
+        e.target.closest('[data-tf-busca-edital]');
+      if (!campo) return;
+      var caixa = campo.closest('.tf-edital');
+      if (!caixa) return;
+      var termos = semAcentoTf(campo.value).split(/[^a-z0-9]+/)
+        .filter(Boolean);
+      var visiveis = 0;
+      caixa.querySelectorAll('.tf-edital-materia').forEach(function (bloco) {
+        var algum = false;
+        bloco.querySelectorAll('li[data-busca]').forEach(function (li) {
+          var ok = termos.every(function (t) {
+            return li.dataset.busca.indexOf(t) >= 0;
+          });
+          li.hidden = !ok;
+          if (ok) { algum = true; visiveis++; }
+        });
+        bloco.hidden = !algum;
+      });
+      var status = caixa.querySelector('.tf-edital-status');
+      if (status) {
+        status.hidden = !termos.length;
+        status.textContent = visiveis === 1
+          ? '1 assunto encontrado.'
+          : visiveis + ' assuntos encontrados.';
+      }
+      var nenhum = caixa.querySelector('.tf-edital-nenhum');
+      if (nenhum) nenhum.hidden = visiveis > 0;
     });
 
     document.addEventListener('change', async function (e) {
