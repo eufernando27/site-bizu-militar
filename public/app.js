@@ -22,7 +22,7 @@ let pularFeitas = true, feitasPos = new Set(), avisoPulo = '';  // abrir na 1ª 
 let CAV = null;  // pedido em montagem no Assistente Caveira
 let tipoAula = '', buscaAula = '', abaEdital = 'abertos', grupoEdital = '', buscaEdital = '', abaAdmin = 'visao', ADM = null, editando = null, PV = {}, periodo = 'mensal', mostrarRecentesVisitas = 10;
 const avisar = m => { const a = $('#aviso'); a.textContent = m; clearTimeout(avisar.t); avisar.t = setTimeout(() => a.textContent = '', 3800); };
-const recarregar = async () => { S = await api('inicio'); if (CAV && CAV.usuario !== S.eu?.id) CAV = null; moldura(); };
+const recarregar = async () => { S = await api('inicio'); if (CAV && CAV.usuario !== S.eu?.id) CAV = null; moldura(); checarVencimentoPlano(); };
 addEventListener('bizu-foto-mudou', e => { if (S?.eu) S.eu.foto = e.detail.foto; }); // foto-perfil.js salvou/removeu
 const BizuFoto = window.BizuFoto || { miolo: n => esc((String(n || '?').trim() || '?')[0].toUpperCase()), avatar: (n, f, c = '') => `<span class="avatar ${c}">${esc((String(n || '?').trim() || '?')[0].toUpperCase())}</span>`, blocoConta: () => '' }; // se foto-perfil.js não carregar, fica a inicial
 const ir = r => { if (location.hash === '#' + r) abrir(); else location.hash = r; };
@@ -281,11 +281,55 @@ const botaoRemoverCurso = c => `<button class="liso mini remover-curso" data-c="
 const botaoVista = id => { const s = S.eu.vistas.includes(id); return `<button data-c="concluirAula" data-id="${esc(id)}" aria-pressed="${s}">${ic('certo')}${s ? 'Concluída' : 'Marcar como concluída'}</button>`; };
 const linhaLei = a => `<a class="item" href="${a.bloqueada && !temPro() ? '#planos' : '#aula-' + esc(a.id)}">${ic(a.bloqueada ? 'cadeado' : 'edital', 24)}<span><b>${esc(a.titulo)}</b><br><span class="peq cinza">${TIPO_AULA[a.tipo]} · ${esc(a.autor)}</span></span>${ic('depois')}</a>`;
 const cartaoNoticia = n => `<a class="cartao noticia" href="#noticia-${esc(n.id)}"><div class="capa">${foto(n.foto) || ic('jornal', 44)}</div><div class="miolo"><span class="peq cinza">${quando(n.t)}</span><h3>${esc(n.titulo)}</h3><span class="cinza">${esc(n.resumo)}</span></div></a>`;
-const casca = aba => `<section class="faixa casca"><div class="linha">${BizuFoto.avatar(S.eu.nome, S.eu.foto, 'grande', 'data-fp-eu')}<div><b class="nome">${esc(S.eu.nome)}</b><br><span class="cinza peq">${S.eu.admin ? 'Admin' : S.eu.total ? 'Plano Pro' : 'Plano Grátis'}</span></div></div><nav class="guias" aria-label="Meu perfil">${[['perfil', 'Meus cursos'], ['simulados', 'Meus simulados'], ['perfil-favoritas', 'Favoritas'], ['cadernos', 'Cadernos'], ['painel', 'Desempenho'], ['conta', 'Conta']].map(([k, n]) => `<a href="#${k}" ${k === aba ? 'aria-current="page"' : ''}>${n}</a>`).join('')}</nav>${lembrete()}</section>`;
+const casca = aba => `<section class="faixa casca"><div class="linha">${BizuFoto.avatar(S.eu.nome, S.eu.foto, 'grande', 'data-fp-eu')}<div><b class="nome">${esc(S.eu.nome)}</b><br><span class="cinza peq">${contadorPlano()}</span></div></div><nav class="guias" aria-label="Meu perfil">${[['perfil', 'Meus cursos'], ['simulados', 'Meus simulados'], ['perfil-favoritas', 'Favoritas'], ['cadernos', 'Cadernos'], ['painel', 'Desempenho'], ['conta', 'Conta']].map(([k, n]) => `<a href="#${k}" ${k === aba ? 'aria-current="page"' : ''}>${n}</a>`).join('')}</nav>${lembrete()}</section>`;
 const DIAS = t => Math.ceil((t - Date.now()) / 864e5);
-// lembrete de renovação para quem paga mês a mês
+// Contador singelo do plano (perfil e Minha conta): plano, dias restantes
+// e data de término. Assinatura ativa conta até a próxima cobrança.
+const contadorPlano = () => { const e = S.eu; if (!e) return '';
+  if (e.admin) return 'Admin (Pro liberado)';
+  const fim = e.renova?.situacao === 'ativa' ? (e.renova.proxima || e.validade) : e.validade;
+  if (e.total && fim) { const d = DIAS(fim);
+    return e.renova?.situacao === 'ativa'
+      ? `Plano Pro · renova em ${n1(Math.max(d, 0), 'dia', 'dias')} (${quando(fim)})`
+      : d <= 0 ? `Plano Pro · termina hoje (${quando(fim)})`
+      : `Plano Pro · ${d === 1 ? 'falta 1 dia' : `faltam ${d} dias`} · até ${quando(fim)}`; }
+  if (!e.total && e.validade && DIAS(e.validade) <= 0) return `Plano Grátis · Pro venceu em ${quando(e.validade)}`;
+  return e.total ? 'Plano Pro' : 'Plano Grátis'; };
+// lembrete de renovação para quem paga mês a mês (banner no perfil)
 const lembrete = () => { const e = S.eu; if (!e || e.admin || !e.validade) return ''; if (e.renova?.situacao === 'pausada') return aviso_('A cobrança no seu cartão falhou e a renovação está pausada.', 'Pagar de novo'); if (e.renova) return ''; const d = DIAS(e.validade); return e.total ? d <= 5 ? aviso_(d <= 1 ? 'Seu plano termina hoje ou amanhã.' : `Seu plano termina em ${d} dias.`, 'Renovar') : '' : d > -30 ? aviso_(`Seu plano venceu em ${quando(e.validade)}.`, 'Renovar') : ''; };
 const aviso_ = (t, b) => `<div class="aviso-plano" style="margin:18px 0 0">${ic('relogio')}<span>${t}</span><a class="bt forte mini" href="#pagar">${b}</a></div>`;
+/* Pop-up de vencimento: 1x por marco (7 dias, 3 dias e vencimento) por
+   conta e por validade — renovou, a validade muda e os marcos voltam.
+   Guardado no aparelho; fechar é fácil e não bloqueia o uso. Assinatura
+   com renovação automática ativa não recebe (renova sozinha); pausada,
+   manual (Pix/admin) e vencida recebem. Grátis que nunca teve Pro, não. */
+const popVistos = new Set();
+function checarVencimentoPlano() {
+  const e = S?.eu; if (!e || e.admin || !e.validade) return;
+  if (e.renova?.situacao === 'ativa') return;
+  const d = DIAS(e.validade);
+  const marco = e.total ? (d <= 3 ? 3 : d <= 7 ? 7 : null)
+    : (d <= 0 && d > -30 ? 0 : null);
+  if (marco === null) return;
+  const chave = `bizu-plano-aviso:${e.id}:${e.validade}:${marco}`;
+  if (popVistos.has(chave)) return;
+  try { if (localStorage.getItem(chave)) { popVistos.add(chave); return; } } catch {}
+  popVistos.add(chave);
+  try { localStorage.setItem(chave, '1'); } catch {}
+  const titulo = marco === 0 ? 'Seu Pro venceu' : marco === 3 ? 'Faltam só 3 dias do seu Pro' : 'Faltam 7 dias do seu Pro';
+  const texto = marco === 0
+    ? `Seu plano Pro venceu em ${quando(e.validade)}. Renove pra voltar a ter trilha, questões sem limite e tudo liberado.`
+    : `Seu plano Pro ${d <= 1 ? 'termina hoje ou amanhã' : `termina em ${d} dias`}, em ${quando(e.validade)}. Renove agora e não perca o ritmo — o novo período começa depois do atual.`;
+  document.querySelector('.plano-pop-fundo')?.remove();
+  const fundo = document.createElement('div');
+  fundo.className = 'plano-pop-fundo';
+  fundo.innerHTML = `<div class="plano-pop" role="dialog" aria-label="${titulo}"><button type="button" class="liso plano-pop-x" aria-label="Fechar aviso">${ic('x', 20)}</button><span class="plano-pop-icone">${ic('relogio', 26)}</span><h2>${titulo}</h2><p class="cinza">${texto}</p><div class="linha"><a class="bt sol" href="#pagar">${marco === 0 ? 'Assinar o Pro' : 'Renovar o Pro'}</a><button type="button" class="plano-pop-fechar">Continuar estudando</button></div></div>`;
+  const fechar = () => { fundo.remove(); removeEventListener('keydown', esc); };
+  const esc = ev => { if (ev.key === 'Escape') fechar(); };
+  fundo.addEventListener('click', ev => { if (ev.target === fundo || ev.target.closest('.plano-pop-x,.plano-pop-fechar,a')) fechar(); });
+  addEventListener('keydown', esc);
+  document.body.append(fundo);
+}
 const precisaEntrar = m => `<section class="faixa"><div class="vazio"><h2>${m}</h2><p class="cinza">É grátis e leva menos de um minuto.</p><div class="linha"><a class="bt sol" href="#cadastro">Criar conta grátis</a><a class="bt" href="#entrar">Já tenho conta</a></div></div></section>`;
 // botão do Google (logo oficial em SVG) + divisor "ou", nas telas de entrar/cadastro
 // aceite dos Termos/Privacidade: checkbox antes do Google e do form de cadastro;
@@ -617,7 +661,7 @@ const telas = {
   },
   conta() {
     if (!S.eu) return precisaEntrar('Entre para ver sua conta');
-    return `${casca('conta')}<section class="faixa"><div class="entrada"><h1>Minha conta</h1><div class="caixa pilha"><div><b>${esc(S.eu.nome)}</b><br><span class="cinza">${esc(S.eu.email)}</span></div><div>Plano <b>${S.eu.admin ? 'Admin (Pro liberado)' : S.eu.total ? 'Pro' : 'Grátis'}</b>${S.eu.validade && S.eu.total && !S.eu.renova ? ', até ' + quando(S.eu.validade) : ''}${S.eu.renova ? `<br><span class="cinza">${S.eu.renova.situacao === 'ativa' ? `Renova sozinho por ${reais(S.eu.renova.valor)}${S.eu.renova.proxima ? `. Próxima cobrança em ${quando(S.eu.renova.proxima)}` : ''}.` : 'Renovação pausada porque a cobrança no cartão falhou.'}</span>` : ''}</div><div class="linha">${S.eu.renova ? '<button data-c="cancelarRenovacao">Cancelar renovação</button>' : temPro() ? S.eu.total && S.eu.validade && !S.eu.admin ? '<a class="bt sol" href="#pagar">Renovar</a>' : '' : '<a class="bt sol" href="#planos">Assinar o Pro</a>'}${S.eu.admin ? '<a class="bt" href="#admin">Administração</a>' : ''}<button data-c="sair">Sair</button><button data-c="sairTodos">Sair de todos os aparelhos</button></div></div>
+    return `${casca('conta')}<section class="faixa"><div class="entrada"><h1>Minha conta</h1><div class="caixa pilha"><div><b>${esc(S.eu.nome)}</b><br><span class="cinza">${esc(S.eu.email)}</span></div><div><b>${contadorPlano()}</b>${S.eu.renova ? `<br><span class="cinza">${S.eu.renova.situacao === 'ativa' ? `Renova sozinho por ${reais(S.eu.renova.valor)}${S.eu.renova.proxima ? `. Próxima cobrança em ${quando(S.eu.renova.proxima)}` : ''}.` : 'Renovação pausada porque a cobrança no cartão falhou.'}</span>` : ''}</div><div class="linha">${S.eu.renova ? '<button data-c="cancelarRenovacao">Cancelar renovação</button>' : temPro() ? S.eu.total && S.eu.validade && !S.eu.admin ? '<a class="bt sol" href="#pagar">Renovar</a>' : '' : '<a class="bt sol" href="#planos">Assinar o Pro</a>'}${S.eu.admin ? '<a class="bt" href="#admin">Administração</a>' : ''}<button data-c="sair">Sair</button><button data-c="sairTodos">Sair de todos os aparelhos</button></div></div>
     <h2>Meu nome</h2><form data-f="trocarNome"><label>Nome que aparece no ranking e nos arquivos que você baixar<input id="nome-conta" name="nome" autocomplete="name" minlength="2" maxlength="60" required value="${esc(S.eu.nome)}"></label><p class="erro" role="alert"></p><button>Salvar nome</button></form>
     ${BizuFoto.blocoConta(S.eu)}
     ${window.BizuCpf ? window.BizuCpf.blocoContaHTML(S.eu) : ''}
