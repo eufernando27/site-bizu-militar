@@ -35,16 +35,28 @@
   }
 
   var CORES = {
-    amarelo: { fundo: '#ffd60a', texto: '#1c1a14', nome: 'Amarelo' },
-    preto:   { fundo: '#1c1a14', texto: '#ffffff', nome: 'Preto' },
-    branco:  { fundo: '#ffffff', texto: '#1c1a14', nome: 'Branco' },
-    verde:   { fundo: '#dff3e6', texto: '#14532d', nome: 'Verde' },
-    vermelho:{ fundo: '#fbe3df', texto: '#7c1d10', nome: 'Vermelho' },
-    azul:    { fundo: '#dbeafe', texto: '#1e3a5f', nome: 'Azul' },
-    roxo:    { fundo: '#ede9fe', texto: '#3b2a6b', nome: 'Roxo' },
-    laranja: { fundo: '#ffedd5', texto: '#6b3410', nome: 'Laranja' }
+    amarelo: { fundo: '#ffd60a', fundo2: '#ffe45c', borda: '#c9a400', texto: '#1c1a14', nome: 'Amarelo' },
+    preto:   { fundo: '#23211a', fundo2: '#3a372d', borda: '#000000', texto: '#ffffff', nome: 'Preto' },
+    branco:  { fundo: '#ffffff', fundo2: '#f6f2e7', borda: '#b9b4a4', texto: '#1c1a14', nome: 'Branco' },
+    verde:   { fundo: '#dff3e6', fundo2: '#b7e4c7', borda: '#40916c', texto: '#14532d', nome: 'Verde' },
+    vermelho:{ fundo: '#fbe3df', fundo2: '#f5c6bd', borda: '#c25e4a', texto: '#7c1d10', nome: 'Vermelho' },
+    azul:    { fundo: '#dbeafe', fundo2: '#bfdbfe', borda: '#5b8cc0', texto: '#1e3a5f', nome: 'Azul' },
+    roxo:    { fundo: '#ede9fe', fundo2: '#ddd6fe', borda: '#8b7cc8', texto: '#3b2a6b', nome: 'Roxo' },
+    laranja: { fundo: '#ffedd5', fundo2: '#fed7aa', borda: '#d08a3e', texto: '#6b3410', nome: 'Laranja' }
   };
-  var LARG = 190; // largura da caixa (mundo)
+  // cor do cabo de ligação (neon): nome -> [cabo, brilho]
+  var CORES_LINHA = {
+    amarelo: ['#8a6d00', '#ffd60a'], verde: ['#14532d', '#2ee66b'],
+    azul: ['#1e3a5f', '#38bdf8'], roxo: ['#3b2a6b', '#a78bfa'],
+    vermelho: ['#7c1d10', '#fb7185'], preto: ['#1c1a14', '#f5f0dc']
+  };
+  var TAMANHOS = { p: { larg: 150, fonte: 13, chars: 19, nome: 'P' },
+                   m: { larg: 190, fonte: 15, chars: 23, nome: 'M' },
+                   g: { larg: 242, fonte: 17, chars: 28, nome: 'G' } };
+  var LARG = 190; // largura padrão da caixa (mundo)
+  function tamNo(n) { return TAMANHOS[n.tam] || TAMANHOS.m; }
+  function largNo(n) { return tamNo(n).larg; }
+  function fonteNo(n) { return tamNo(n).fonte + (n.fonte || 0); }
   var seq = 0;
   function uid() {
     return 'n' + Date.now().toString(36) + (seq++).toString(36) +
@@ -61,7 +73,7 @@
     return Object.entries((m && m.assuntos) || {})
       .sort(function (a, b) { return b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR'); });
   }
-  function seta(de, para) { return { id: uid(), de: de.id || de, para: para.id || para }; }
+  function seta(de, para) { return { id: uid(), de: de.id || de, para: para.id || para, cor: 'amarelo' }; }
 
   /* ---------- modelos prontos (editaveis) ---------- */
   function modeloCronograma() {
@@ -147,20 +159,21 @@
     return linhas.length ? linhas : [''];
   }
   function alturaNo(n) {
-    return Math.max(58, linhasDe(n.texto, 23).length * 20 + 26);
+    return Math.max(58, linhasDe(n.texto, tamNo(n).chars).length *
+      Math.round(fonteNo(n) * 1.4) + 30);
   }
   function limites(nos) {
     if (!nos.length) return { x: 0, y: 0, w: 800, h: 600 };
     var x1 = 1e9, y1 = 1e9, x2 = -1e9, y2 = -1e9;
     nos.forEach(function (n) {
       x1 = Math.min(x1, n.x); y1 = Math.min(y1, n.y);
-      x2 = Math.max(x2, n.x + LARG); y2 = Math.max(y2, n.y + alturaNo(n));
+      x2 = Math.max(x2, n.x + largNo(n)); y2 = Math.max(y2, n.y + alturaNo(n));
     });
     return { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
   }
   function caminhoSeta(a, b) {
-    var x1 = a.x + LARG / 2, y1 = a.y + alturaNo(a) / 2;
-    var x2 = b.x + LARG / 2, y2 = b.y + alturaNo(b) / 2;
+    var x1 = a.x + largNo(a) / 2, y1 = a.y + alturaNo(a) / 2;
+    var x2 = b.x + largNo(b) / 2, y2 = b.y + alturaNo(b) / 2;
     var mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
     var dx = x2 - x1, dy = y2 - y1, d = Math.hypot(dx, dy) || 1;
     var curva = Math.min(46, d * 0.16);
@@ -221,25 +234,31 @@
     setas.forEach(function (st) {
       var a = porId[st.de], b = porId[st.para];
       if (!a || !b) return;
-      s.push('<path d="' + caminhoSeta(a, b) + '" fill="none" stroke="#1c1a14" ' +
+      var cl = CORES_LINHA[st.cor] || CORES_LINHA.amarelo;
+      s.push('<path d="' + caminhoSeta(a, b) + '" fill="none" stroke="' + cl[0] + '" ' +
              'stroke-width="2.6" marker-end="url(#ponta)"/>');
     });
     // caixas
     nos.forEach(function (n) {
       var cor = CORES[n.cor] || CORES.branco, h = alturaNo(n);
-      s.push('<rect x="' + n.x + '" y="' + n.y + '" width="' + LARG + '" height="' + h +
-             '" rx="14" fill="' + cor.fundo + '" stroke="#1c1a14" stroke-width="2"/>');
-      var linhas = linhasDe(n.texto, 23);
-      var y0 = n.y + h / 2 - (linhas.length - 1) * 10 + 6;
+      s.push('<rect x="' + (n.x + 4) + '" y="' + (n.y + 5) + '" width="' + largNo(n) +
+             '" height="' + h + '" rx="16" fill="#1c1a14" opacity="0.16"/>');
+      s.push('<rect x="' + n.x + '" y="' + n.y + '" width="' + largNo(n) + '" height="' + h +
+             '" rx="16" fill="' + cor.fundo + '" stroke="' + (cor.borda || '#1c1a14') +
+             '" stroke-width="2"/>');
+      var linhas = linhasDe(n.texto, tamNo(n).chars);
+      var passo = Math.round(fonteNo(n) * 1.4);
+      var y0 = n.y + h / 2 - (linhas.length - 1) * passo / 2 + fonteNo(n) * 0.36;
       linhas.forEach(function (l, i) {
-        s.push('<text x="' + (n.x + LARG / 2) + '" y="' + (y0 + i * 20) +
-               '" text-anchor="middle" font-family="sans-serif" font-size="15" ' +
-               'font-weight="650" fill="' + cor.texto + '">' + esc(l) + '</text>');
+        s.push('<text x="' + (n.x + largNo(n) / 2) + '" y="' + (y0 + i * passo) +
+               '" text-anchor="middle" font-family="sans-serif" font-size="' +
+               fonteNo(n) + '" font-weight="' + (i === 0 ? '800' : '600') +
+               '" fill="' + cor.texto + '">' + esc(l) + '</text>');
       });
       if (n.materia) {
-        s.push('<circle cx="' + (n.x + LARG - 14) + '" cy="' + (n.y + 14) +
+        s.push('<circle cx="' + (n.x + largNo(n) - 14) + '" cy="' + (n.y + 14) +
                '" r="9" fill="#ffd60a" stroke="#1c1a14" stroke-width="1.6"/>' +
-               '<text x="' + (n.x + LARG - 14) + '" y="' + (n.y + 19) +
+               '<text x="' + (n.x + largNo(n) - 14) + '" y="' + (n.y + 19) +
                '" text-anchor="middle" font-family="sans-serif" font-size="11" ' +
                'font-weight="800" fill="#1c1a14">Q</text>');
       }
@@ -462,29 +481,44 @@
       '<label class="mapa-titulo">Título do mapa' +
       '<input id="mapa-nome" maxlength="80" value="' + esc(E.titulo) + '"></label>' +
       '<div id="mapa-erro"></div>' +
-      '<div class="mapa-ferramentas" role="toolbar" aria-label="Ferramentas do mapa">' +
-      '<button class="sol mini" data-mapa="novaCaixa">+ Caixa</button>' +
-      '<button class="mini" data-mapa="ligar" id="mapa-ligar">↗ Ligar caixas</button>' +
-      '<button class="mini" data-mapa="zoomMenos" aria-label="Diminuir zoom">−</button>' +
-      '<button class="mini" data-mapa="zoomMais" aria-label="Aumentar zoom">+</button>' +
-      '<button class="mini" data-mapa="centralizar">Centralizar</button>' +
-      '<span class="mapa-espaco"></span>' +
-      '<button class="mini" data-mapa="salvar">Salvar</button>' +
-      '<button class="forte mini" data-mapa="baixar">⬇ Baixar PDF</button></div>' +
-      '<p class="peq cinza mapa-dica">Arraste as caixas com o dedo. Toque numa caixa pra editar o texto, ' +
-      'a cor e ligar a matéria e o assunto. Arraste o fundo pra mover o mapa; pinça pra dar zoom.</p>' +
-      '<div class="mapa-palco" id="mapa-palco"><div class="mapa-mundo" id="mapa-mundo"></div></div>' +
-      '<div id="mapa-painel"></div></section>';
+      '<div class="mapa-palco" id="mapa-palco">' +
+      '<div class="mapa-mundo" id="mapa-mundo"></div>' +
+      // barra flutuante DENTRO do mapa
+      '<div class="mapa-ui mapa-barra" role="toolbar" aria-label="Ferramentas do mapa">' +
+      '<button class="sol" data-mapa="novaCaixa" title="Adicionar caixa">+ Caixa</button>' +
+      '<button data-mapa="ligar" id="mapa-ligar" title="Ligar duas caixas">↗ Ligar</button>' +
+      '<span class="mapa-sep"></span>' +
+      '<button data-mapa="desfazer" id="mapa-desfazer" title="Desfazer (Ctrl+Z)" aria-label="Desfazer">↩</button>' +
+      '<button data-mapa="refazer" id="mapa-refazer" title="Refazer (Ctrl+Shift+Z)" aria-label="Refazer">↪</button>' +
+      '<button data-mapa="centralizar" title="Centralizar o mapa">◎</button>' +
+      '<span class="mapa-sep"></span>' +
+      '<button data-mapa="salvar" title="Salvar agora">Salvar</button>' +
+      '<button class="forte" data-mapa="baixar" title="Baixar PDF com marca">⬇ PDF</button>' +
+      '<button data-mapa="telaCheia" id="mapa-cheia" title="Tela cheia" aria-label="Tela cheia">⛶</button>' +
+      '</div>' +
+      '<div class="mapa-ui mapa-zoom" role="toolbar" aria-label="Zoom">' +
+      '<button data-mapa="zoomMais" aria-label="Aumentar zoom">+</button>' +
+      '<button data-mapa="zoomMenos" aria-label="Diminuir zoom">−</button></div>' +
+      '<p class="mapa-ui mapa-dica">Arraste as caixas · toque numa caixa pra editar · ' +
+      'arraste o fundo pra mover · pinça pra zoom</p>' +
+      '<div class="mapa-ui" id="mapa-painel"></div>' +
+      '</div></section>';
   }
 
   function noHTML(n) {
     var cor = CORES[n.cor] || CORES.branco;
+    var partes = String(n.texto || '').split('\n');
+    var titulo = partes[0] || '';
+    var resto = partes.slice(1).join('\n');
     return '<div class="mapa-no' + (E.sel === n.id ? ' sel' : '') +
       (E.ligando === n.id ? ' ligando' : '') + '" data-no="' + n.id + '" ' +
-      'style="left:' + n.x + 'px;top:' + n.y + 'px;width:' + LARG + 'px;' +
-      'min-height:' + alturaNo(n) + 'px;background:' + cor.fundo +
-      ';color:' + cor.texto + '">' +
-      '<span>' + esc(n.texto).replace(/\n/g, '<br>') + '</span>' +
+      'style="left:' + n.x + 'px;top:' + n.y + 'px;width:' + largNo(n) + 'px;' +
+      'min-height:' + alturaNo(n) + 'px;font-size:' + fonteNo(n) + 'px;' +
+      'background:linear-gradient(160deg,' + cor.fundo2 + ',' + cor.fundo + ');' +
+      'border-color:' + (cor.borda || '#1c1a14') + ';color:' + cor.texto + '">' +
+      '<span class="mapa-no-txt"><b>' + esc(titulo) + '</b>' +
+      (resto ? '<small>' + esc(resto).replace(/\n/g, '<br>') + '</small>' : '') +
+      '</span>' +
       (n.materia ? '<i class="mapa-q" title="Abre questões de ' +
         esc(n.assunto || n.materia) + '">Q</i>' : '') +
       '</div>';
@@ -492,14 +526,26 @@
   function setasHTML() {
     var porId = {};
     E.dados.nos.forEach(function (n) { porId[n.id] = n; });
+    var marcadores = Object.keys(CORES_LINHA).map(function (k) {
+      return '<marker id="mapa-ponta-' + k + '" viewBox="0 0 10 10" refX="8" refY="5" ' +
+        'markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">' +
+        '<path d="M0 0L10 5L0 10z" fill="' + CORES_LINHA[k][0] + '"/></marker>';
+    }).join('');
     return '<svg class="mapa-setas" width="3000" height="2200" viewBox="0 0 3000 2200">' +
-      '<defs><marker id="mapa-ponta" viewBox="0 0 10 10" refX="8" refY="5" ' +
-      'markerWidth="7" markerHeight="7" orient="auto-start-reverse">' +
-      '<path d="M0 0L10 5L0 10z" fill="#1c1a14"/></marker></defs>' +
+      '<defs>' + marcadores + '</defs>' +
       E.dados.setas.map(function (st) {
         var a = porId[st.de], b = porId[st.para];
-        return a && b ? '<path d="' + caminhoSeta(a, b) + '" fill="none" ' +
-          'stroke="#1c1a14" stroke-width="2.6" marker-end="url(#mapa-ponta)"/>' : '';
+        if (!a || !b) return '';
+        var cor = CORES_LINHA[st.cor] ? st.cor : 'amarelo';
+        var d = caminhoSeta(a, b);
+        var sel = E.selSeta === st.id;
+        // cabo escuro + halo neon + pulso de energia correndo pelo fio
+        return '<g class="mapa-fio' + (sel ? ' sel' : '') + '" data-seta="' + st.id + '">' +
+          '<path class="mapa-fio-toque" d="' + d + '"/>' +
+          '<path class="mapa-fio-halo" d="' + d + '" stroke="' + CORES_LINHA[cor][1] + '"/>' +
+          '<path class="mapa-fio-cabo" d="' + d + '" stroke="' + CORES_LINHA[cor][0] + '"' +
+          ' marker-end="url(#mapa-ponta-' + cor + ')"/>' +
+          '<path class="mapa-fio-pulso" d="' + d + '" stroke="' + CORES_LINHA[cor][1] + '"/></g>';
       }).join('') + '</svg>';
   }
   function pintar() {
@@ -508,6 +554,10 @@
     mundo.style.transform = 'translate(' + E.view.x + 'px,' + E.view.y +
       'px) scale(' + E.view.k + ')';
     mundo.innerHTML = setasHTML() + E.dados.nos.map(noHTML).join('');
+    var bd = document.getElementById('mapa-desfazer');
+    var br = document.getElementById('mapa-refazer');
+    if (bd) bd.disabled = !E.passado.length;
+    if (br) br.disabled = !E.futuro.length;
     pintarPainel();
   }
   function pintarSoSetas() {
@@ -515,6 +565,26 @@
     if (!mundo) return;
     var svg = mundo.querySelector('.mapa-setas');
     if (svg) svg.outerHTML = setasHTML();
+  }
+  function registrar() {
+    if (!E) return;
+    E.passado.push(JSON.stringify(E.dados));
+    if (E.passado.length > 60) E.passado.shift();
+    E.futuro = [];
+  }
+  function desfazer() {
+    if (!E || !E.passado.length) return;
+    E.futuro.push(JSON.stringify(E.dados));
+    E.dados = JSON.parse(E.passado.pop());
+    E.sel = null; E.selSeta = null; E.ligando = null;
+    pintar(); agendarSalvar();
+  }
+  function refazer() {
+    if (!E || !E.futuro.length) return;
+    E.passado.push(JSON.stringify(E.dados));
+    E.dados = JSON.parse(E.futuro.pop());
+    E.sel = null; E.selSeta = null; E.ligando = null;
+    pintar(); agendarSalvar();
   }
   function noSel() {
     return E && E.dados.nos.find(function (n) { return n.id === E.sel; });
@@ -529,15 +599,27 @@
       ligar.textContent = E.ligando ? 'Toque na caixa de destino…' : '↗ Ligar caixas';
     }
     if (!n) {
-      painel.innerHTML = '<p class="peq cinza" style="margin-top:12px">' +
-        (E.ligando ? 'Agora toque na caixa que recebe a seta.'
-                   : 'Toque numa caixa pra editar. Pra ligar duas, selecione a primeira e toque em “Ligar caixas”.') +
-        '</p>';
+      var st = E.dados.setas.find(function (x) { return x.id === E.selSeta; });
+      if (!st) { painel.innerHTML = ''; return; }
+      painel.innerHTML = '<div class="mapa-editar"><div class="linha entre">' +
+        '<b>Ligação</b><button class="liso mini" data-mapa="fecharPainel" aria-label="Fechar">✕</button></div>' +
+        '<div><span class="peq" style="font-weight:650">Cor do cabo</span>' +
+        '<div class="linha" style="margin-top:6px">' +
+        Object.keys(CORES_LINHA).map(function (k) {
+          return '<button class="mapa-cor' + ((st.cor || 'amarelo') === k ? ' sel' : '') +
+            '" data-mapa="corLinha" data-id="' + k + '" aria-label="Cabo ' + k +
+            '" style="background:radial-gradient(circle at 35% 35%,#fff,' +
+            CORES_LINHA[k][1] + ' 55%,' + CORES_LINHA[k][0] + ')"></button>';
+        }).join('') + '</div></div>' +
+        '<div class="linha"><button class="liso mini" data-mapa="excluirSeta">' +
+        'Excluir ligação</button></div></div>';
       return;
     }
     var materias = (ctx && ctx.materias) || [];
     var assuntos = n.materia ? assuntosDe(n.materia) : [];
-    painel.innerHTML = '<div class="caixa mapa-editar">' +
+    painel.innerHTML = '<div class="mapa-editar">' +
+      '<div class="linha entre"><b>Caixa</b>' +
+      '<button class="liso mini" data-mapa="fecharPainel" aria-label="Fechar">✕</button></div>' +
       '<label>Texto da caixa<textarea id="mapa-texto" rows="3" maxlength="240">' +
       esc(n.texto) + '</textarea></label>' +
       '<div><span class="peq" style="font-weight:650">Cor</span><div class="linha" style="margin-top:6px">' +
@@ -547,6 +629,14 @@
           '" aria-label="Cor ' + CORES[k].nome + '" style="background:' +
           CORES[k].fundo + '"></button>';
       }).join('') + '</div></div>' +
+      '<div class="linha mapa-ajustes"><span class="peq" style="font-weight:650">Tamanho</span>' +
+      Object.keys(TAMANHOS).map(function (k) {
+        return '<button class="mini' + ((n.tam || 'm') === k ? ' sol' : '') +
+          '" data-mapa="tamanho" data-id="' + k + '">' + TAMANHOS[k].nome + '</button>';
+      }).join('') +
+      '<span class="peq" style="font-weight:650">Fonte</span>' +
+      '<button class="mini" data-mapa="fonteMenos" aria-label="Diminuir fonte">A−</button>' +
+      '<button class="mini" data-mapa="fonteMais" aria-label="Aumentar fonte">A+</button></div>' +
       '<div>' + buscaLista(materias.length > 8, { alvo: '#mapa-materia', rotulo: 'Pesquisar matéria', placeholder: 'Ex.: português, penal', singular: 'matéria', plural: 'matérias', item: 'option' }) +
       '<label>Matéria ligada (abre as questões)<select id="mapa-materia">' +
       '<option value="">Nenhuma</option>' +
@@ -573,23 +663,33 @@
       (n.materia ? '<button class="sol mini" data-mapa="treinar">Resolver questões de ' +
         esc(n.assunto || n.materia) + '</button>' : '') +
       '<button class="mini" data-mapa="ligar">↗ Ligar a partir daqui</button>' +
+      '<button class="mini" data-mapa="caixaLigada">+ Caixa ligada</button>' +
       '<button class="mini" data-mapa="duplicar">Duplicar caixa</button>' +
       '<button class="liso mini" data-mapa="excluirCaixa">Excluir caixa</button>' +
       '</div></div>';
     var texto = document.getElementById('mapa-texto');
+    var registrouTexto = false;
     texto.addEventListener('input', function () {
+      if (!registrouTexto) { registrar(); registrouTexto = true; }
       n.texto = texto.value;
-      var el = document.querySelector('[data-no="' + n.id + '"] span');
-      if (el) el.innerHTML = esc(n.texto).replace(/\n/g, '<br>');
+      var el = document.querySelector('[data-no="' + n.id + '"] .mapa-no-txt');
+      if (el) {
+        var partes = String(n.texto || '').split('\n');
+        el.innerHTML = '<b>' + esc(partes[0] || '') + '</b>' +
+          (partes.length > 1 ? '<small>' +
+            esc(partes.slice(1).join('\n')).replace(/\n/g, '<br>') + '</small>' : '');
+      }
       var caixaEl = document.querySelector('[data-no="' + n.id + '"]');
       if (caixaEl) caixaEl.style.minHeight = alturaNo(n) + 'px';
       pintarSoSetas(); agendarSalvar();
     });
     document.getElementById('mapa-materia').addEventListener('change', function (ev) {
+      registrar();
       n.materia = ev.target.value; n.assunto = ''; pintar(); agendarSalvar();
     });
     var selAssunto = document.getElementById('mapa-assunto');
     if (selAssunto) selAssunto.addEventListener('change', function (ev) {
+      registrar();
       n.assunto = ev.target.value; pintar(); agendarSalvar();
     });
   }
@@ -639,7 +739,7 @@
                      (palco.clientHeight - 32) / Math.max(lim.h, 1));
     E.view.k = Math.max(0.32, k);
     E.view.x = (palco.clientWidth - lim.w * E.view.k) / 2 - lim.x * E.view.k;
-    E.view.y = (palco.clientHeight - lim.h * E.view.k) / 2 - lim.y * E.view.k;
+    E.view.y = (palco.clientHeight - lim.h * E.view.k) / 2 - lim.y * E.view.k + 26;
     pintar();
   }
   function zoom(fator, cx, cy) {
@@ -668,6 +768,7 @@
     var ponteiros = new Map();
     var gesto = null; // {tipo:'no'|'fundo'|'pinca', ...}
     palco.addEventListener('pointerdown', function (ev) {
+      if (ev.target.closest('.mapa-ui')) return;
       palco.setPointerCapture(ev.pointerId);
       ponteiros.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
       if (ponteiros.size === 2) {
@@ -676,6 +777,11 @@
                   k: E.view.k };
         return;
       }
+      var fio = ev.target.closest('.mapa-fio');
+      if (fio && !E.ligando) {
+        E.selSeta = fio.dataset.seta; E.sel = null;
+        gesto = null; pintar(); return;
+      }
       var el = ev.target.closest('.mapa-no');
       if (el) {
         var n = E.dados.nos.find(function (x) { return x.id === el.dataset.no; });
@@ -683,12 +789,13 @@
           var jaTem = E.dados.setas.some(function (s) {
             return s.de === E.ligando && s.para === n.id;
           });
-          if (!jaTem) E.dados.setas.push({ id: uid(), de: E.ligando, para: n.id });
+          if (!jaTem) { registrar();
+            E.dados.setas.push({ id: uid(), de: E.ligando, para: n.id, cor: 'amarelo' }); }
           E.ligando = null; E.sel = n.id;
           pintar(); agendarSalvar();
           gesto = null; return;
         }
-        E.sel = n.id;
+        E.sel = n.id; E.selSeta = null;
         gesto = { tipo: 'no', n: n, sx: ev.clientX, sy: ev.clientY,
                   ox: n.x, oy: n.y, moveu: false };
         pintar();
@@ -713,6 +820,7 @@
       var dx = ev.clientX - gesto.sx, dy = ev.clientY - gesto.sy;
       if (Math.hypot(dx, dy) > 4) gesto.moveu = true;
       if (gesto.tipo === 'no' && gesto.moveu) {
+        if (!gesto.registrou) { registrar(); gesto.registrou = true; }
         gesto.n.x = Math.round(gesto.ox + dx / E.view.k);
         gesto.n.y = Math.round(gesto.oy + dy / E.view.k);
         var el = palco.querySelector('[data-no="' + gesto.n.id + '"]');
@@ -730,7 +838,7 @@
       if (!gesto) return;
       if (gesto.tipo === 'no' && gesto.moveu) agendarSalvar();
       if (gesto.tipo === 'fundo' && !gesto.moveu) {
-        E.sel = null; E.ligando = null; pintar();
+        E.sel = null; E.selSeta = null; E.ligando = null; pintar();
       }
       if (ponteiros.size < 2 && gesto.tipo === 'pinca') gesto = null;
       else if (!ponteiros.size) gesto = null;
@@ -738,10 +846,22 @@
     palco.addEventListener('pointerup', soltar);
     palco.addEventListener('pointercancel', soltar);
     palco.addEventListener('wheel', function (ev) {
+      if (ev.target.closest('.mapa-ui')) return;
       ev.preventDefault();
       var r = palco.getBoundingClientRect();
       zoom(ev.deltaY < 0 ? 1.12 : 0.89, ev.clientX - r.left, ev.clientY - r.top);
     }, { passive: false });
+    palco.addEventListener('keydown', function (ev) {
+      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'z') {
+        ev.preventDefault();
+        if (ev.shiftKey) refazer(); else desfazer();
+      }
+    });
+    document.addEventListener('fullscreenchange', function () {
+      var b = document.getElementById('mapa-cheia');
+      if (b) b.textContent = document.fullscreenElement ? '✕' : '⛶';
+      setTimeout(function () { if (E) pintar(); }, 60);
+    });
   }
 
   /* ---------- acoes (data-mapa) ---------- */
@@ -794,7 +914,8 @@
       var cx = palco ? (palco.clientWidth / 2 - E.view.x) / E.view.k - LARG / 2 : 420;
       var cy = palco ? (palco.clientHeight / 2 - E.view.y) / E.view.k - 30 : 300;
       var n = caixa('Nova caixa', Math.round(cx), Math.round(cy), 'amarelo');
-      E.dados.nos.push(n); E.sel = n.id;
+      registrar();
+      E.dados.nos.push(n); E.sel = n.id; E.selSeta = null;
       pintar(); agendarSalvar();
       var texto = document.getElementById('mapa-texto');
       if (texto) { texto.focus(); texto.select(); }
@@ -806,12 +927,74 @@
       avisar('Agora toque na caixa que recebe a seta.');
     },
     cor: function (b) {
-      var n = noSel(); if (!n) return;
+      var n = noSel(); if (!n || n.cor === b.dataset.id) return;
+      registrar();
       n.cor = b.dataset.id; pintar(); agendarSalvar();
+    },
+    tamanho: function (b) {
+      var n = noSel(); if (!n || (n.tam || 'm') === b.dataset.id) return;
+      registrar();
+      n.tam = b.dataset.id; pintar(); agendarSalvar();
+    },
+    fonteMais: function () {
+      var n = noSel(); if (!n || (n.fonte || 0) >= 5) return;
+      registrar(); n.fonte = (n.fonte || 0) + 1; pintar(); agendarSalvar();
+    },
+    fonteMenos: function () {
+      var n = noSel(); if (!n || (n.fonte || 0) <= -3) return;
+      registrar(); n.fonte = (n.fonte || 0) - 1; pintar(); agendarSalvar();
+    },
+    caixaLigada: function () {
+      var n = noSel(); if (!n) return;
+      registrar();
+      var nova = caixa('Nova caixa', n.x + largNo(n) + 90, n.y + 10, 'amarelo');
+      E.dados.nos.push(nova);
+      E.dados.setas.push({ id: uid(), de: n.id, para: nova.id, cor: 'amarelo' });
+      E.sel = nova.id; pintar(); agendarSalvar();
+      var texto = document.getElementById('mapa-texto');
+      if (texto) { texto.focus(); texto.select(); }
+    },
+    corLinha: function (b) {
+      var st = E.dados.setas.find(function (x) { return x.id === E.selSeta; });
+      if (!st || (st.cor || 'amarelo') === b.dataset.id) return;
+      registrar(); st.cor = b.dataset.id; pintar(); agendarSalvar();
+    },
+    excluirSeta: function () {
+      if (!E.selSeta) return;
+      registrar();
+      E.dados.setas = E.dados.setas.filter(function (x) { return x.id !== E.selSeta; });
+      E.selSeta = null; pintar(); agendarSalvar();
+    },
+    fecharPainel: function () { E.sel = null; E.selSeta = null; pintar(); },
+    desfazer: function () { desfazer(); },
+    refazer: function () { refazer(); },
+    telaCheia: function () {
+      var palco = document.getElementById('mapa-palco');
+      if (!palco) return;
+      if (document.fullscreenElement) { document.exitFullscreen(); return; }
+      if (palco.classList.contains('mapa-cheia')) {
+        palco.classList.remove('mapa-cheia');
+        document.body.style.overflow = '';
+        setTimeout(function () { pintar(); }, 60);
+        return;
+      }
+      var pedido = palco.requestFullscreen
+        ? palco.requestFullscreen().catch(function () { return null; })
+        : Promise.resolve(null);
+      pedido.then(function () {
+        if (!document.fullscreenElement) {
+          // iPhone/sem fullscreen de elemento: tela cheia via CSS
+          palco.classList.add('mapa-cheia');
+          document.body.style.overflow = 'hidden';
+        }
+        setTimeout(function () { pintar(); }, 60);
+      });
     },
     duplicar: function () {
       var n = noSel(); if (!n) return;
+      registrar();
       var copia = caixa(n.texto, n.x + 36, n.y + 36, n.cor, n.materia, n.assunto);
+      copia.tam = n.tam; copia.fonte = n.fonte;
       E.dados.nos.push(copia); E.sel = copia.id;
       pintar(); agendarSalvar();
     },
@@ -822,6 +1005,7 @@
         setTimeout(function () { if (b.isConnected) pintarPainel(); }, 3500);
         return;
       }
+      registrar();
       E.dados.nos = E.dados.nos.filter(function (x) { return x.id !== n.id; });
       E.dados.setas = E.dados.setas.filter(function (s) {
         return s.de !== n.id && s.para !== n.id;
@@ -852,7 +1036,7 @@
         if (erro) erro.innerHTML = avisoUsoHTML(r.resumo);
       }).catch(function (e) { erroEditor(e); })
         .finally(function () {
-          b.disabled = false; b.textContent = '⬇ Baixar PDF';
+          b.disabled = false; b.textContent = '⬇ PDF';
         });
     }
   };
@@ -872,7 +1056,7 @@
         E = { id: r.mapa.id, tipo: r.mapa.tipo, titulo: r.mapa.titulo,
               dados: { nos: r.mapa.dados.nos || [],
                        setas: r.mapa.dados.setas || [] },
-              resumo: r.resumo, sel: null, ligando: null,
+              resumo: r.resumo, sel: null, selSeta: null, ligando: null, passado: [], futuro: [],
               view: { x: 0, y: 0, k: 1 } };
         setTimeout(montarEditor, 0);
         return editorHTML();
@@ -892,7 +1076,9 @@
   var apiPublica = { tela: tela,
     _teste: { MODELOS: MODELOS, emBranco: emBranco, svgDoMapa: svgDoMapa,
               jpegParaPdf: jpegParaPdf, linhasDe: linhasDe,
-              alturaNo: alturaNo, limites: limites, assuntosDe: assuntosDe } };
+              alturaNo: alturaNo, limites: limites, assuntosDe: assuntosDe,
+              editorHTML: function () { return editorHTML(); },
+              setE: function (e) { E = e; }, noHTML: noHTML, setasHTML: setasHTML } };
   if (typeof window !== 'undefined') window.BizuMapa = apiPublica;
   if (typeof module !== 'undefined' && module.exports) module.exports = apiPublica;
 })();
