@@ -178,7 +178,8 @@
   }
 
   var NIVEL = { 1: 'Teoria completa', 2: 'Aprofundamento', 3: 'Revisão' };
-  function topicoLinhaHTML(materia, t) {
+  // nome próprio: topicoLinhaHTML é do fórum (mesmo nome sobrescrevia esta)
+  function assuntoLinhaHTML(materia, t) {
     var questoes = Number(t.questoes) || 0;
     return '<div class="tf-topico-linha"><span><b>' + esc(t.titulo) +
       '</b><small class="cinza">' +
@@ -197,7 +198,7 @@
       ' · apostila + questões</small></div></div>' +
       '<div class="tf-topicos">' +
       (b.topicos || []).map(function (t) {
-        return topicoLinhaHTML(b.materia, t);
+        return assuntoLinhaHTML(b.materia, t);
       }).join('') + '</div></div>';
   }
   function listaHTML(itens, classe) {
@@ -486,11 +487,11 @@
       trilha.dados = null;
       trilha.erro = '';
       trilha.carregando = false;
-      return '<div id="tf-raiz">' + vitrineTrilhaHTML() + '</div>';
+      return '<div id="tf-raiz" class="tf-trilha">' + vitrineTrilhaHTML() + '</div>';
     }
     trilha.carregando = true;
     trilha.erro = '';
-    var html = '<div id="tf-raiz">' +
+    var html = '<div id="tf-raiz" class="tf-trilha">' +
       cabeca('Trilha Bizurada', 'trilha',
         'Montando seu dia a dia de estudos…', 'Pro') +
       carregandoHTML('Carregando sua trilha…') + '</div>';

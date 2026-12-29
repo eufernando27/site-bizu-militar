@@ -776,3 +776,81 @@ code{background:var(--fundo);padding:3px 8px;border-radius:6px;overflow-wrap:any
   .tf-topico{padding:9px 2px;gap:9px}
   .tf-topico-respostas{min-width:38px}
 }
+
+/* Trilha Bizurada no CELULAR (≤640px) — tablet/desktop ficam como estão.
+   Tudo escopado em .tf-trilha (raiz da tela da trilha) pra não vazar
+   pro fórum nem pro resto do site. Problema era caixa dentro de caixa
+   comendo a largura, números em 3 colunas e botão espremido ao lado
+   do texto: aqui empilha, afrouxa o respiro lateral e o toque cresce. */
+@media(max-width:640px){
+  .tf-trilha{overflow-x:clip}
+  .tf-trilha .faixa{padding:20px 12px 24px}
+  .tf-trilha .faixa.amarela{padding-block:18px 20px}
+  .tf-trilha .pilha{gap:14px!important}
+  .tf-trilha h1.tf-titulo{font-size:30px;gap:9px}
+  .tf-trilha .faixa.amarela p{font-size:15.5px;line-height:1.5}
+  .tf-trilha .caixa{padding:14px;border-radius:14px}
+  .tf-trilha .selo{white-space:normal;text-align:center;font-size:12px}
+  .tf-trilha button,.tf-trilha .bt{white-space:normal;overflow-wrap:break-word}
+  /* vitrine (free/visitante) */
+  .tf-trilha .tf-exemplos{grid-template-columns:minmax(0,1fr);gap:10px}
+  .tf-trilha .tf-exemplo h3{font-size:19px}
+  .tf-trilha .tf-lista{gap:8px;padding-left:20px;font-size:15px;line-height:1.5}
+  .tf-trilha .linha{flex-direction:column;align-items:stretch}
+  .tf-trilha .linha .bt,.tf-trilha .linha button{width:100%;min-height:50px}
+  .tf-trilha .vazio{padding:24px 14px}
+  /* seletor de curso e progresso */
+  .tf-trilha .tf-curso select{min-height:52px;font-size:16px}
+  .tf-trilha .tf-progresso{gap:12px;box-shadow:4px 4px 0 var(--amarelo)}
+  .tf-trilha .tf-numeros{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px;font-size:13.5px;color:var(--cinza)}
+  .tf-trilha .tf-numeros b{font-size:27px;color:var(--tinta)}
+  /* abas Dias | Edital: grudadas sob o topo, sempre alcançáveis */
+  .tf-trilha .tf-abas{position:sticky;top:56px;z-index:4;background:var(--papel);border:1.5px solid var(--linha)}
+  .tf-trilha .tf-abas button{min-height:48px;font-size:15px;padding:10px 8px;border-radius:10px}
+  .tf-trilha .tf-grade{gap:14px}
+  /* dias em lista limpa */
+  .tf-trilha .tf-dias{gap:12px}
+  .tf-trilha .tf-dia{gap:11px;scroll-margin-top:118px}
+  .tf-trilha .tf-dia-proximo{box-shadow:4px 4px 0 var(--amarelo)}
+  .tf-trilha .tf-dia-cabeca{gap:7px}
+  .tf-trilha .tf-dia-cabeca h3{font-size:19px}
+  .tf-trilha .tf-dia-dica{font-size:13.5px;line-height:1.45}
+  .tf-trilha .tf-dia-bloqueado{gap:8px;padding:12px 14px}
+  .tf-trilha .tf-bloqueio{font-size:14.5px;line-height:1.45}
+  .tf-trilha .tf-blocos{gap:8px}
+  .tf-trilha .tf-bloco{gap:8px;padding:11px 12px}
+  .tf-trilha .tf-bloco-texto b{font-size:16px;line-height:1.3}
+  .tf-trilha .tf-topico-linha{flex-direction:column;align-items:stretch;gap:8px;padding:10px 0}
+  .tf-trilha .tf-topico-linha>span b{line-height:1.35;overflow-wrap:anywhere}
+  .tf-trilha .tf-topico-linha button{width:100%;min-height:48px}
+  .tf-trilha .tf-apostila-dia{justify-items:stretch;gap:10px}
+  .tf-trilha .tf-apostila-dia>button{width:100%;min-height:52px;font-size:15.5px}
+  .tf-trilha .tf-dia>button{width:100%;min-height:52px;font-size:15.5px}
+  /* apostila: cards empilhados, sem aperto de caixa em caixa */
+  .tf-trilha .tf-ap-corpo{gap:16px}
+  .tf-trilha .tf-ap-bloco{gap:10px}
+  .tf-trilha .tf-ap-materia{font-size:17px}
+  .tf-trilha .tf-apostila{gap:10px;padding:12px;border-radius:14px;box-shadow:4px 4px 0 var(--amarelo)}
+  .tf-trilha .tf-ap-cabeca{flex-direction:column;align-items:stretch;gap:9px}
+  .tf-trilha .tf-ap-cabeca h4{font-size:18px;line-height:1.3;min-width:0}
+  .tf-trilha .tf-ap-cabeca button{width:100%;min-height:48px}
+  .tf-trilha .tf-cards{grid-template-columns:minmax(0,1fr);gap:9px}
+  .tf-trilha .tf-card{padding:12px;gap:7px}
+  .tf-trilha .tf-card h5{font-size:13.5px}
+  .tf-trilha .tf-card p,.tf-trilha .tf-ap-lista{font-size:15px;line-height:1.55}
+  .tf-trilha .tf-mini summary{min-height:44px;padding-block:8px;font-size:15px}
+  .tf-trilha .tf-aula{min-height:56px;padding:11px 12px}
+  .tf-trilha .tf-aula b{line-height:1.35;overflow-wrap:anywhere}
+  /* edital verticalizado (aba) */
+  .tf-trilha .tf-edital{gap:4px}
+  .tf-trilha .tf-edital h2{font-size:21px}
+  .tf-trilha .tf-edital-materia{padding-top:11px}
+  .tf-trilha .tf-edital-materia h3{font-size:16px}
+  .tf-trilha .tf-edital-assuntos{gap:8px}
+  .tf-trilha .tf-edital-assuntos li{align-items:flex-start;font-size:14.5px;line-height:1.4}
+  .tf-trilha .tf-check{width:19px;height:19px;margin-top:1px}
+  .tf-trilha .tf-edital-assuntos small{flex:none;white-space:nowrap;font-size:12px;padding-top:2px}
+  /* barra inferior não cobre o fim da trilha nem o alvo da rolagem */
+  body:has(.tf-trilha) main{padding-bottom:80px}
+  body:has(.tf-trilha){scroll-padding-bottom:88px}
+}
