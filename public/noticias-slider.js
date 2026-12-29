@@ -27,7 +27,7 @@
   }
   // imagem do slide: foto enviada pelo admin > foto de carreira > logo no fundo escuro
   function imagemDe(n) {
-    if (n && typeof n.imagem === 'string' && /^(data:image\/|https:\/\/)/.test(n.imagem)) return n.imagem;
+    for (var k of ['capa','mini','imagem']) if (n && typeof n[k] === 'string' && /^(data:image\/|https:\/\/)/.test(n[k])) return n[k];
     if (n && /^[a-z0-9-]+$/.test(n.foto || '')) return 'img/' + n.foto + '.jpg';
     return '';
   }
