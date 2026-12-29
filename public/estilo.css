@@ -933,3 +933,14 @@ code{background:var(--fundo);padding:3px 8px;border-radius:6px;overflow-wrap:any
   .tf-trilha .tf-exemplo-item{padding:12px}
   .tf-trilha .tf-exemplo-frase{font-size:16px}
 }
+
+/* Ilustração real da apostila da Trilha */
+.tf-ap-figura{margin:0;max-width:800px;width:100%;margin-inline:auto;display:grid;gap:8px}
+.tf-ap-figura img{width:100%;height:auto;max-height:440px;object-fit:contain;background:var(--fundo);border:1.5px solid var(--linha);border-radius:14px}
+.tf-ap-figura figcaption{font-size:14.5px;line-height:1.55;color:var(--tinta)}
+.tf-ap-credito{display:block;font-size:11.5px;color:var(--cinza);margin-top:2px}
+.tf-ap-credito a{color:inherit}
+@media(max-width:640px){
+  .tf-trilha .tf-ap-figura img{max-height:300px;border-radius:12px}
+  .tf-trilha .tf-ap-figura figcaption{font-size:14px}
+}

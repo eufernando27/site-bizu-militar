@@ -357,6 +357,41 @@
       return '<li>' + itemRicoHTML(i, termos) + '</li>';
     }).join('') + '</ul>';
   }
+
+  /* Ilustração real do tópico (trilha-imagens.js, licença aberta).
+     Carrega sob demanda ao abrir a apostila; sem o arquivo, a
+     apostila abre igual, só sem figura. */
+  var imagensPromise = null;
+  function carregarImagens() {
+    if (typeof window === 'undefined') return Promise.resolve();
+    if (window.BizuTrilhaImagens) return Promise.resolve();
+    if (!imagensPromise) {
+      imagensPromise = new Promise(function (resolve) {
+        var sc = document.createElement('script');
+        sc.src = 'trilha-imagens.js';
+        sc.onload = resolve;
+        sc.onerror = resolve;
+        document.head.appendChild(sc);
+      });
+    }
+    return imagensPromise;
+  }
+  function figuraHTML(materia, t) {
+    var dados = typeof window !== 'undefined' && window.BizuTrilhaImagens;
+    if (!dados || !dados.topicos || !dados.imgs) return '';
+    var entrada = dados.topicos[materia + '|' + t.titulo];
+    if (!entrada) return '';
+    var img = dados.imgs[entrada[0]];
+    if (!img) return '';
+    return '<figure class="tf-ap-figura">' +
+      '<img src="' + esc(img[0]) + '" alt="' + esc(entrada[1]) +
+      '" loading="lazy" decoding="async">' +
+      '<figcaption>' + esc(entrada[1]) +
+      ' <span class="tf-ap-credito">Foto: ' + esc(img[1]) +
+      (img[2] ? ' · <a href="' + esc(img[2]) +
+        '" target="_blank" rel="noopener">fonte</a>' : '') +
+      '</span></figcaption></figure>';
+  }
   function apostilaTopicoHTML(materia, t) {
     var a = t.apostila;
     var cabecaTopico = '<div class="tf-ap-cabeca"><h4>' + esc(t.titulo) +
@@ -365,13 +400,13 @@
           esc(materia) + '" data-assunto="' + esc(t.assunto || '') +
           '">Resolver questões deste assunto</button>' : '') + '</div>';
     if (!a) {
-      return '<article class="tf-apostila">' + cabecaTopico +
+      return '<article class="tf-apostila">' + cabecaTopico + figuraHTML(materia, t) +
         '<p class="cinza">A apostila deste assunto está sendo preparada. ' +
         'Enquanto isso, resolva as questões e veja as aulas da matéria.</p>' +
         aulasHTML(t) + '</article>';
     }
     var termosTopico = apTermos(t.titulo, '');
-    return '<article class="tf-apostila">' + cabecaTopico +
+    return '<article class="tf-apostila">' + cabecaTopico + figuraHTML(materia, t) +
       '<div class="tf-cards">' +
       '<section class="tf-card tf-card-obj"><h5>🎯 Você vai dominar</h5>' +
       listaHTML(a.objetivos, 'tf-ap-lista tf-ap-check', termosTopico) +
@@ -1008,8 +1043,12 @@
       try {
         var concursoAp = trilha.dados && trilha.dados.curso
           ? trilha.dados.curso.id : null;
-        var rAp = await ctx.api('trilhaApostila',
-          { concurso: concursoAp, dia: Number(b.dataset.dia) });
+        var resultados = await Promise.all([
+          ctx.api('trilhaApostila',
+            { concurso: concursoAp, dia: Number(b.dataset.dia) }),
+          carregarImagens(),
+        ]);
+        var rAp = resultados[0];
         caixa.dataset.aberta = '1';
         caixa.insertAdjacentHTML('beforeend',
           '<div class="tf-ap-corpo">' + apostilaDiaHTML(rAp || {}) + '</div>');
