@@ -995,3 +995,14 @@ code{background:var(--fundo);padding:3px 8px;border-radius:6px;overflow-wrap:any
 .plano-pop h2{font-size:24px}
 .plano-pop-icone{display:grid;place-items:center;width:48px;height:48px;border-radius:50%;background:var(--amarelo-claro)}
 .plano-pop-x{position:absolute;top:8px;right:8px;min-height:40px;padding:8px}
+
+/* Questão no topo (29/12): filtros ocupam as duas linhas da direita,
+   sem empurrar a questão pra baixo com buraco branco. */
+.estudo{grid-template-rows:auto auto 1fr}
+.estudo>.filtros{grid-row:2/4}
+.estudo>.aviso-plano{grid-row:2}
+.estudo>#palco{grid-row:3}
+.estudo:not(:has(>.aviso-plano))>#palco{grid-row:2/4}
+@media(max-width:1024px){.estudo{grid-template-rows:none}.estudo>.filtros,.estudo>.aviso-plano,.estudo>#palco{grid-row:auto}}
+.coment-respostas{margin:10px 0 0 34px;padding-left:14px;border-left:2px solid var(--linha);display:grid;gap:12px}
+.coment .responder-form{margin-top:10px}
