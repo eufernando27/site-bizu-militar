@@ -399,6 +399,7 @@ async function api(acao, corpo = {}) {
     if (acao === 'simuladoSalvar') return rpcNome('simulado_salvar', { p_id: corpo.id || '', p_respostas: corpo.respostas || {} });
     if (acao === 'simuladoEntregar') return rpcNome('simulado_entregar', { p_id: corpo.id || '', p_respostas: corpo.respostas ?? null });
     if (acao === 'simuladoAbandonar') return rpcNome('simulado_abandonar', { p_id: corpo.id || '' });
+    if (acao === 'simuladoRedacaoSalvar') return rpcNome('simulado_redacao_salvar', { p_id: corpo.id || '', p_texto: corpo.texto || '' });
     // Excluir simulado cronometrado/modelo: só o dono, sem devolver a
     // cota semanal do free (migration-simulado-cronometrado-excluir.sql)
     if (acao === 'simuladoExcluir') return rpcNome('simulado_excluir', { p_id: corpo.id || '' });

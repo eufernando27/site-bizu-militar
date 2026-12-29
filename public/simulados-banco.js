@@ -32,12 +32,14 @@
     }
   ];
 
-  function catalogoHTML(esc) {
+  function catalogoHTML(esc, concursos, total) {
     var h = '<div class="caixa met-bloco sb-banco">'
-      + '<p class="met-etiqueta">Banco de simulados</p>'
-      + '<h2>Simulados por concurso</h2>'
-      + '<p class="cinza">Prova montada na estrutura do edital: mesma quantidade de questões, '
-      + 'mesma distribuição por matéria e mesmo tempo. Relógio correndo e gabarito só no fim.</p>';
+      + '<p class="met-etiqueta">Simulados disponíveis</p>'
+      + '<h2>Prontos pra fazer ou baixar</h2>'
+      + '<p class="cinza">Simulados fiéis ao edital, montados na estrutura da prova: mesma quantidade '
+      + 'de questões, mesma distribuição por matéria e mesmo tempo. Relógio correndo e gabarito só no fim. '
+      + 'Novos concursos entram aqui conforme são publicados — e, enquanto o seu não tem modelo pronto, '
+      + 'você monta o seu na aba <b>Monte seu simulado</b>, com as matérias do seu edital.</p>';
     MODELOS.forEach(function (m) {
       h += '<article class="sb-card">'
         + '<div class="sb-topo"><span class="sb-selo">' + esc(m.situacao) + '</span>'
@@ -56,6 +58,25 @@
         + (m.pdf ? '<a class="bt" href="' + esc(m.pdf) + '" target="_blank" rel="noopener">Baixar em PDF</a>' : '')
         + '</div></article>';
     });
+    var lista = (concursos || []).filter(function (c) { return c && c.nome; });
+    if (lista.length) {
+      h += '<h3 class="sb-sub">Simulado por concurso</h3>'
+        + '<p class="cinza peq">Todos os concursos do site têm simulado: toque no seu e monte '
+        + 'na hora, já com as matérias do edital — treino rápido ou prova completa de até '
+        + '120 questões, 5 horas e redação.</p>'
+        + '<div class="sb-concursos">' + lista.map(function (c) {
+            var travado = c.bloqueado && !total;
+            var mats = (c.materias || []).length;
+            return '<article class="sb-concurso"><b>' + esc(c.nome) + '</b>'
+              + (c.cargo ? '<span class="cinza peq">' + esc(c.cargo) + '</span>' : '')
+              + (mats ? '<span class="cinza peq">' + mats + (mats === 1 ? ' matéria do edital' : ' matérias do edital') + '</span>' : '')
+              + (travado
+                  ? '<a class="bt" href="#planos">🔒 Edital aberto · Pro</a>'
+                  : '<button type="button" data-metodo="montarConcurso" data-v="' + esc(c.id)
+                    + '">Montar simulado</button>')
+              + '</article>';
+          }).join('') + '</div>';
+    }
     return h + '</div>';
   }
 

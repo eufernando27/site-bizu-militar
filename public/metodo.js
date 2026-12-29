@@ -227,7 +227,9 @@
     pos: 0, respostas: {}, erro: '', erroCodigo: '',
     confirmAbandonar: false, confirmEntregar: false,
     ocupado: false, entregando: false, avisoSalvarMostrado: false,
-    pedido: { fonte: 'geral', concursoId: '', materias: [], quantidade: 20, tempoSeg: 2400 },
+    pedido: { fonte: 'geral', concursoId: '', materias: [], quantidade: 20, tempoSeg: 2400,
+      formato: 'treino', redacao: false, redacaoTema: 0, distribuicao: {}, distEditada: false },
+    aba: 'disponiveis', redacaoTexto: '',
   };
   var REV = { erro: '', erroCodigo: '', sessaoMax: 0, vencidas: 0, resumo: null, topicos: null };
   var pedidoSimuladoInicializado = false;
@@ -798,7 +800,8 @@
   /* ---------- 4) simulado cronometrado (#simulado) ---------- */
 
   function pedidoPadrao() {
-    return { fonte: 'geral', concursoId: '', materias: [], quantidade: 20, tempoSeg: 2400 };
+    return { fonte: 'geral', concursoId: '', materias: [], quantidade: 20, tempoSeg: 2400,
+      formato: 'treino', redacao: false, redacaoTema: 0, distribuicao: {}, distEditada: false };
   }
   function ehTotalSim(ctx) {
     if (temProCtx(ctx)) return true;
@@ -806,9 +809,70 @@
     return false;
   }
 
+
+  // Temas de redação (mesma ordem do banco no servidor; 0 = sorteio)
+  var TEMAS_REDACAO = [
+    'Segurança pública e confiança da população nas instituições',
+    'O papel da tecnologia no policiamento moderno',
+    'Violência urbana: causas e caminhos para reduzir',
+    'Educação como ferramenta de prevenção da criminalidade',
+    'O uso de câmeras corporais por agentes de segurança',
+    'Desinformação e seus efeitos na sociedade brasileira',
+    'Mobilidade urbana e qualidade de vida nas grandes cidades',
+    'Preservação ambiental e desenvolvimento econômico',
+    'A importância da ética no serviço público',
+    'Saúde mental dos profissionais de segurança pública',
+    'Inclusão social e oportunidades para jovens em situação de risco',
+    'O futuro do trabalho diante da inteligência artificial'
+  ];
+  function materiasDoPedido(ctx) {
+    var p = SIM.pedido;
+    if (p.fonte === 'materias') return p.materias.slice();
+    if (p.fonte === 'concurso' && p.concursoId) {
+      var lista = (ctx && ctx.S && ctx.S.concursos) || [];
+      for (var i = 0; i < lista.length; i++) {
+        if (String(lista[i].id) === String(p.concursoId)) {
+          return (lista[i].materias || []).slice();
+        }
+      }
+    }
+    return [];
+  }
+  function distIgual(materias, qtd) {
+    var dist = {}, base = materias.length ? Math.floor(qtd / materias.length) : 0;
+    var resto = qtd - base * materias.length;
+    materias.forEach(function (m, i) { dist[m] = base + (i < resto ? 1 : 0); });
+    return dist;
+  }
+  function somaDist(dist) {
+    return Object.keys(dist || {}).reduce(function (a, m) {
+      return a + (Number(dist[m]) || 0);
+    }, 0);
+  }
+  // distribuição vigente: igualitária até o aluno mexer nos números
+  function distribuicaoAtual(ctx) {
+    var p = SIM.pedido, materias = materiasDoPedido(ctx);
+    if (!materias.length) return { materias: materias, dist: {}, soma: 0 };
+    if (!p.distEditada) p.distribuicao = distIgual(materias, p.quantidade);
+    return { materias: materias, dist: p.distribuicao, soma: somaDist(p.distribuicao) };
+  }
+  function contarPalavras(texto) {
+    var t = String(texto || '').trim();
+    return t ? t.split(/\s+/).length : 0;
+  }
+
   function heroSimulado(sub) {
     return '<section class="faixa met-hero"><p class="met-etiqueta">Método Bizu Militar</p>'
        + '<h1>Simulados</h1><p>' + escPadrao(sub) + '</p></section>';
+  }
+
+  function abasSimuladoHTML() {
+    var aba = SIM.aba === 'montar' ? 'montar' : 'disponiveis';
+    return '<nav class="sb-abas" role="tablist" aria-label="Simulados">'
+      + '<button type="button" role="tab" data-metodo="abaSimulado" data-v="disponiveis"'
+      + ' aria-selected="' + (aba === 'disponiveis') + '">Simulados disponíveis</button>'
+      + '<button type="button" role="tab" data-metodo="abaSimulado" data-v="montar"'
+      + ' aria-selected="' + (aba === 'montar') + '">Monte seu simulado</button></nav>';
   }
 
   function montarHTML(ctx) {
@@ -816,18 +880,20 @@
     var st = SIM.status || {}, p = SIM.pedido;
     var principalMontar = cursoPrincipal(null, ctx);
     var h = heroSimulado(principalMontar
-      ? 'Já vem montado no seu curso (' + nomeCurso(principalMontar)
-        + '): relógio correndo, sem gabarito no caminho e nota no fim. Dá pra trocar a fonte abaixo.'
-      : 'Prova de verdade: relógio correndo, sem gabarito no caminho e nota no fim.')
+      ? 'Simulados prontos por concurso ou montados por você — do treino rápido à prova completa '
+        + 'de até 120 questões, 5 horas e redação, no formato do seu edital (' + nomeCurso(principalMontar) + ').'
+      : 'Simulados prontos por concurso ou montados por você — do treino rápido à prova completa '
+        + 'de até 120 questões, 5 horas e redação.')
       + '<section class="faixa"><div class="pilha">' + erroHTML(SIM.erro, SIM.erroCodigo)
-      + (window.BizuSimuladosBanco ? window.BizuSimuladosBanco.catalogoHTML(esc) : '');
+      + abasSimuladoHTML();
 
-    // simulado aberto: continuar ou abandonar
+    // simulado aberto: continuar ou abandonar (vale pras duas abas)
     if (SIM.aberto) {
       var ab = SIM.aberto, faltam = minutosRestantes(ab.terminaEm);
       h += '<article class="met-card"><p class="met-etiqueta">Simulado em andamento</p>'
         + '<h2 class="met-titulo">' + esc(ab.titulo || 'Simulado') + '</h2>'
         + '<p class="cinza">' + n1(ab.quantidade || 0, 'questão', 'questões')
+        + (ab.redacao ? ' + redação' : '')
         + ' · ' + n1(contarRespostas(ab.respostasSalvas), 'resposta salva', 'respostas salvas')
         + (faltam != null ? ' · faltam <b>' + n1(faltam, 'minuto', 'minutos') + '</b>' : '') + '.</p>'
         + (SIM.confirmAbandonar
@@ -843,6 +909,12 @@
       return h + historicoHTML(ctx) + '</div></section>';
     }
 
+    if (SIM.aba !== 'montar') {
+      h += (window.BizuSimuladosBanco
+        ? window.BizuSimuladosBanco.catalogoHTML(esc, (ctx.S && ctx.S.concursos) || [], total) : '');
+      return h + historicoHTML(ctx) + '</div></section>';
+    }
+
     if (st.podeIniciar === false && !total) {
       h += '<article class="met-card met-travado"><p class="met-etiqueta">🔒 Simulado da semana usado</p>'
         + '<p class="cinza">No plano grátis é <b>1 simulado por semana</b>'
@@ -851,14 +923,25 @@
         + '<div class="linha"><a class="bt sol" href="#planos">Simulado ilimitado no Pro</a></div></article>';
     }
 
-    // formulário de montagem (sem <form>: submit global intercepta)
     var concursos = (ctx.S && ctx.S.concursos) || [];
     var materias = Object.keys((ctx.S && ctx.S.materias) || {}).sort();
+    var prova = p.formato === 'prova' && total;
     var chip = function (acao, valor, rotulo, ativo) {
       return '<button type="button" class="chip" data-metodo="' + acao + '" data-v="' + esc(valor)
         + '" aria-pressed="' + !!ativo + '">' + esc(rotulo) + '</button>';
     };
-    h += '<div class="caixa met-bloco"><h2>Montar seu simulado</h2>'
+    h += '<div class="caixa met-bloco"><h2>Monte seu simulado</h2>'
+      + '<div class="met-campo"><span class="met-rotulo" id="met-formato-rotulo">Formato</span>'
+      + '<div class="met-chips" role="group" aria-labelledby="met-formato-rotulo">'
+      + chip('formato', 'treino', 'Treino rápido (10 a 80 questões)', !prova)
+      + (total
+          ? chip('formato', 'prova', 'Prova completa (80 a 120 + redação)', prova)
+          : '<a class="chip met-chip-travado" href="#planos" aria-label="Prova completa, só no plano Pro">'
+            + '🔒 Prova completa (80 a 120 + redação) · Pro</a>')
+      + '</div>'
+      + (prova ? '<p class="peq cinza">Formato de prova de verdade: até <b>5 horas</b>, '
+          + 'distribuição por matéria do seu jeito e <b>redação</b> no mesmo relógio.</p>' : '')
+      + '</div>'
       + '<div class="met-campo"><span class="met-rotulo" id="met-fonte-rotulo">De onde vêm as questões?</span>'
       + '<div class="met-chips" role="group" aria-labelledby="met-fonte-rotulo">'
       + chip('fonte', 'geral', 'Geral (tudo misturado)', p.fonte === 'geral')
@@ -893,44 +976,90 @@
           : 'Marque pelo menos uma matéria.') + '</p></div>';
     }
 
+    var quantidades = prova ? [80, 100, 120] : (total ? [10, 20, 30, 50, 80] : [10, 20]);
     h += '<div class="met-campo"><span class="met-rotulo" id="met-qtd-rotulo">Quantas questões?</span>'
       + '<div class="met-chips" role="group" aria-labelledby="met-qtd-rotulo">'
-      + (total ? [10, 20, 30] : [10, 20]).map(function (n) { return chip('quantidade', n, String(n), p.quantidade === n); }).join('')
-      + (total ? [50, 80] : [30, 50, 80]).map(function (n) {
-        return total
-          ? chip('quantidade', n, String(n), p.quantidade === n)
-          : '<a class="chip met-chip-travado" href="#planos" aria-label="' + n + ' questões, só no plano Pro">🔒 ' + n + '</a>';
-      }).join('') + '</div>'
-      + (total ? '' : '<p class="peq cinza">Simulados de 30, 50 e 80 questões são do <a href="#planos">plano Pro</a>.</p>')
+      + quantidades.map(function (n) { return chip('quantidade', n, String(n), p.quantidade === n); }).join('')
+      + (!total && !prova ? [30, 50, 80].map(function (n) {
+          return '<a class="chip met-chip-travado" href="#planos" aria-label="' + n
+            + ' questões, só no plano Pro">🔒 ' + n + '</a>';
+        }).join('') : '')
+      + '</div>'
+      + (total ? '' : '<p class="peq cinza">Simulados de 30 questões pra cima — e a prova completa '
+          + 'de 80 a 120 com redação — são do <a href="#planos">plano Pro</a>.</p>')
       + '</div>';
 
+    var tempos = prova ? [10800, 14400, 18000] : temposPara(p.quantidade);
     h += '<label class="met-campo">Tempo de prova'
       + '<select data-metodo-change="tempo" aria-label="Tempo de prova">'
-      + temposPara(p.quantidade).map(function (seg) {
-        var ritmo = seg / p.quantidade;
-        var porQuestao = ritmo === 90 ? '1min30' : ritmo === 150 ? '2min30' : rotuloTempo(ritmo).replace(' min', 'min');
+      + tempos.map(function (seg) {
         return '<option value="' + seg + '"' + (seg === p.tempoSeg ? ' selected' : '') + '>'
-          + rotuloTempo(seg) + ' (' + porQuestao + ' por questão)</option>';
+          + rotuloTempo(seg) + (prova && p.redacao ? ' (questões + redação)' : '') + '</option>';
       }).join('') + '</select></label>';
+
+    if (prova) {
+      h += '<div class="met-campo"><span class="met-rotulo" id="met-redacao-rotulo">Redação</span>'
+        + '<div class="met-chips" role="group" aria-labelledby="met-redacao-rotulo">'
+        + chip('redacaoToggle', 'sim', 'Com redação', p.redacao)
+        + chip('redacaoToggle', 'nao', 'Sem redação', !p.redacao)
+        + '</div>'
+        + (p.redacao
+          ? '<label class="met-campo">Tema da redação'
+            + '<select data-metodo-change="redacaoTema" aria-label="Tema da redação">'
+            + '<option value="0"' + (!p.redacaoTema ? ' selected' : '')
+            + '>Sortear na hora (como na prova)</option>'
+            + TEMAS_REDACAO.map(function (t, i) {
+                return '<option value="' + (i + 1) + '"'
+                  + (p.redacaoTema === i + 1 ? ' selected' : '') + '>' + esc(t) + '</option>';
+              }).join('') + '</select></label>'
+            + '<p class="peq cinza">Você escreve dentro do simulado, no mesmo relógio, '
+            + 'e o texto fica salvo com o resultado pra revisar depois.</p>'
+          : '')
+        + '</div>';
+
+      var dd = distribuicaoAtual(ctx);
+      if (dd.materias.length) {
+        h += '<div class="met-campo"><span class="met-rotulo">Distribuição por matéria</span>'
+          + '<p class="peq cinza">Ajuste quantas questões de cada matéria entram, como no edital. '
+          + 'Precisa somar <b>' + p.quantidade + '</b> — agora soma <b data-metodo-dist-soma>'
+          + dd.soma + '</b>.</p>'
+          + '<div class="sb-dist-editor">' + dd.materias.map(function (m) {
+              return '<label class="sb-dist-linha"><span>' + esc(m) + '</span>'
+                + '<input type="number" min="0" max="' + p.quantidade + '" inputmode="numeric"'
+                + ' data-metodo-change="dist" data-m="' + esc(m) + '" value="'
+                + (Number(dd.dist[m]) || 0) + '" aria-label="Questões de ' + esc(m) + '"></label>';
+            }).join('') + '</div>'
+          + '<div class="linha"><button type="button" data-metodo="distIgual">'
+          + 'Distribuir igualmente</button></div></div>';
+      } else {
+        h += '<p class="peq cinza">Escolha um concurso ou matérias pra definir a distribuição '
+          + 'por matéria; no geral, as questões vêm misturadas de tudo.</p>';
+      }
+    }
 
     h += '<div class="met-regras"><h3>Regras do seu plano</h3><ul>'
       + (total
         ? '<li>Simulados <b>ilimitados</b>, quando quiser.</li>'
-          + '<li>Inclui questões <b>premium</b> e de bancas anteriores.</li>'
-          + '<li>Até 80 questões, com desempenho por matéria e revisão comentada.</li>'
+          + '<li>Treino rápido até 80 questões e <b>prova completa de 80 a 120</b>, '
+          + 'até 5 horas, com redação e distribuição por matéria.</li>'
+          + '<li>Inclui questões <b>premium</b>, desempenho por matéria e revisão comentada.</li>'
         : '<li><b>1 simulado por semana</b>, até 20 questões, no plano grátis.</li>'
           + '<li>As questões contam na sua <b>cota diária' + (st.cotaLimite ? ' de ' + st.cotaLimite : '') + '</b>.</li>'
           + '<li>Resultado com <b>nota e % geral</b>; por matéria e revisão comentada são do Pro.</li>'
           + '<li>Sem questões premium (são do Pro).</li>')
       + '<li>O relógio não para: zerou, entrega sozinho.</li></ul></div>';
 
-    var podeComecar = st.podeIniciar !== false && !SIM.ocupado
+    var ddFinal = prova ? distribuicaoAtual(ctx) : null;
+    var distOk = !prova || !ddFinal.materias.length || ddFinal.soma === p.quantidade;
+    var podeComecar = st.podeIniciar !== false && !SIM.ocupado && distOk
       && (p.fonte !== 'concurso' || p.concursoId)
       && (p.fonte !== 'materias' || p.materias.length);
     h += '<div class="linha"><button type="button" class="sol met-comecar" data-metodo="comecarSimulado"'
       + (podeComecar ? '' : ' disabled') + '>' + (SIM.ocupado ? 'Montando…' : 'Começar simulado') + '</button>'
       + (p.fonte === 'concurso' && !p.concursoId ? '<span class="peq cinza">Selecione o concurso pra começar.</span>' : '')
       + (p.fonte === 'materias' && !p.materias.length ? '<span class="peq cinza">Marque uma matéria pra começar.</span>' : '')
+      + (!distOk ? '<span class="peq cinza">A distribuição precisa somar ' + p.quantidade
+          + ' (agora ' + ddFinal.soma + ').</span>' : '')
       + '</div></div>';
 
     return h + historicoHTML(ctx) + '</div></section>';
@@ -971,6 +1100,8 @@
       + respondidas + ' de ' + totalQ + ' questões respondidas">'
       + '<i class="am" data-metodo-barra style="width:' + pc(respondidas, totalQ) + '%"></i></div></div>';
 
+    var temRedacao = !!(ab.redacao && ab.redacao.tema);
+    var naRedacao = temRedacao && SIM.pos >= totalQ;
     h += '<nav class="met-grade" aria-label="Questões do simulado">'
       + questoes.map(function (questao, i) {
         var resp = SIM.respostas[questao.id] != null;
@@ -978,8 +1109,33 @@
           + '" data-metodo="irQuestao" data-i="' + i + '" data-qid="' + esc(questao.id) + '"'
           + (i === SIM.pos ? ' aria-current="true"' : '')
           + ' aria-label="Questão ' + (i + 1) + (resp ? ', respondida' : ', em branco') + '">' + (i + 1) + '</button>';
-      }).join('') + '</nav>';
+      }).join('')
+      + (temRedacao
+          ? '<button type="button" class="met-num met-num-redacao'
+            + (contarPalavras(SIM.redacaoTexto) ? ' respondida' : '')
+            + (naRedacao ? ' atual' : '') + '" data-metodo="irQuestao" data-i="' + totalQ + '"'
+            + (naRedacao ? ' aria-current="true"' : '')
+            + ' aria-label="Redação">✍ Redação</button>'
+          : '')
+      + '</nav>';
 
+    if (naRedacao) {
+      var palavras = contarPalavras(SIM.redacaoTexto);
+      h += '<div class="met-questao"><div class="meta"><b>Redação</b>'
+        + '<span>mesmo relógio da prova</span></div>'
+        + '<h2 class="met-questao-titulo" tabindex="-1">Redação</h2>'
+        + '<p class="enun"><b>Tema:</b> ' + esc(ab.redacao.tema) + '</p>'
+        + '<p class="cinza peq">Escreva um texto dissertativo-argumentativo sobre o tema, '
+        + 'com introdução, desenvolvimento e conclusão (mire 25 a 30 linhas, como nas bancas). '
+        + 'O texto salva sozinho enquanto você escreve e fica guardado com o resultado.</p>'
+        + '<label class="met-campo">Seu texto'
+        + '<textarea class="sb-redacao" data-metodo-redacao rows="16" maxlength="20000"'
+        + ' placeholder="Comece sua redação aqui…" aria-label="Texto da redação">'
+        + esc(SIM.redacaoTexto) + '</textarea></label>'
+        + '<p class="peq cinza"><span data-metodo-redacao-palavras>' + palavras
+        + (palavras === 1 ? ' palavra' : ' palavras') + '</span> · '
+        + '<span data-metodo-redacao-salvo aria-live="polite">Salvo automaticamente.</span></p>';
+    } else {
     var meta = [q.banca, q.orgao, q.cargo, q.ano, NIVEL[q.nivel] || ''].filter(Boolean).join(' · ');
     h += '<div class="met-questao"><div class="meta"><b>' + esc(q.materia || '') + '</b>'
       + (q.assunto ? '<span>' + esc(q.assunto) + '</span>' : '')
@@ -996,6 +1152,7 @@
           + esc(alt) + '</span></button></li>';
       }).join('') + '</ul>'
       + '<p class="peq cinza" data-metodo-salvo aria-live="polite">Respostas salvas automaticamente.</p>';
+    }
 
     if (SIM.confirmEntregar) {
       var brancas = totalQ - respondidas;
@@ -1004,7 +1161,9 @@
           ? 'Você deixou ' + brancas + (brancas === 1 ? ' questão' : ' questões') + ' em branco — '
             + (brancas === 1 ? 'ela não conta' : 'elas não contam') + ' no seu desempenho — só as respondidas contam.'
           : 'Você respondeu todas as questões. 💀')
-        + ' Depois de entregar não dá pra mudar.</p>'
+            + (temRedacao && !contarPalavras(SIM.redacaoTexto)
+                ? ' <b>A redação está em branco.</b>' : '')
+            + ' Depois de entregar não dá pra mudar.</p>'
         + '<div class="linha"><button type="button" class="sol" data-metodo="confirmarEntrega"'
         + (SIM.entregando ? ' disabled' : '') + '>' + (SIM.entregando ? 'Entregando…' : 'Entregar agora') + '</button>'
         + '<button type="button" data-metodo="voltarProva"' + (SIM.entregando ? ' disabled' : '') + '>Voltar pra prova</button></div></div>';
@@ -1014,7 +1173,9 @@
       + '<button type="button" data-metodo="anterior"' + (SIM.pos <= 0 ? ' disabled' : '') + '>← Anterior</button>'
       + '<button type="button" class="liso" data-metodo="limparResposta"'
       + (escolha == null ? ' disabled' : '') + '>Limpar resposta</button>'
-      + '<button type="button" data-metodo="proxima"' + (SIM.pos >= totalQ - 1 ? ' disabled' : '') + '>Próxima →</button>'
+      + '<button type="button" data-metodo="proxima"'
+      + (SIM.pos >= (temRedacao ? totalQ : totalQ - 1) ? ' disabled' : '') + '>'
+      + (temRedacao && SIM.pos === totalQ - 1 ? 'Redação →' : 'Próxima →') + '</button>'
       + '<button type="button" class="forte met-entregar" data-metodo="entregar">Entregar simulado</button>'
       + '</div></div></article></div></section>';
     return h;
@@ -1047,6 +1208,21 @@
             { certas: m.certas, feitas: m.total, percentual: m.percentual }, ctx, m.materia,
             (m.certas || 0) + '/' + (m.total || 0) + ' certas', botaoTreinar(ctx, m.materia, ''));
         }).join('') + '</div>';
+    }
+
+    if (r.redacao && r.redacao.tema) {
+      var palavrasR = contarPalavras(r.redacao.texto);
+      h += '<div class="caixa met-bloco"><h2>Sua redação</h2>'
+        + '<p><b>Tema:</b> ' + esc(r.redacao.tema) + '</p>'
+        + '<p class="cinza peq">' + palavrasR + (palavrasR === 1 ? ' palavra' : ' palavras')
+        + ' · a redação não entra na nota automática — revise você mesmo: fugiu do tema? '
+        + 'Tem tese clara, argumentos e conclusão com proposta? Ortografia e concordância em dia?</p>'
+        + (palavrasR
+            ? '<div class="sb-redacao-texto">' + esc(r.redacao.texto).split(/\n+/).map(function (par) {
+                return '<p>' + par + '</p>';
+              }).join('') + '</div>'
+            : '<p class="cinza">Você entregou sem escrever a redação.</p>')
+        + '</div>';
     }
 
     if (r.revisaoBloqueada && !ehTotalSim(ctx)) {
@@ -1173,8 +1349,21 @@
         JSON.stringify({ respostas: SIM.respostas, atualizadoEm: new Date().toISOString() }));
     } catch (e) { /* aparelho sem espaço: o servidor continua sendo a fonte */ }
   }
+  function lerRedacaoLocal(id) {
+    try { return localStorage.getItem(chaveLocal(id) + '-redacao') || ''; }
+    catch (e) { return ''; }
+  }
+  function gravarRedacaoLocal() {
+    if (!SIM.aberto) return;
+    try {
+      localStorage.setItem(chaveLocal(SIM.aberto.id) + '-redacao', SIM.redacaoTexto || '');
+    } catch (e) { /* servidor continua sendo a fonte */ }
+  }
   function apagarLocal(id) {
-    try { localStorage.removeItem(chaveLocal(id)); } catch (e) { /* idem */ }
+    try {
+      localStorage.removeItem(chaveLocal(id));
+      localStorage.removeItem(chaveLocal(id) + '-redacao');
+    } catch (e) { /* idem */ }
   }
 
   function repintarSimulado(focoSeletor) {
@@ -1195,6 +1384,7 @@
     var doServidor = (full && (full.respostasSalvas && typeof full.respostasSalvas === 'object'
       ? full.respostasSalvas : full.respostas)) || {};
     SIM.respostas = mesclarRespostas(lerLocal(full.id), doServidor);
+    SIM.redacaoTexto = (full.redacao && full.redacao.texto) || lerRedacaoLocal(full.id);
     var questoes = full.questoes || [];
     SIM.pos = 0;
     for (var i = 0; i < questoes.length; i++) {
@@ -1259,7 +1449,7 @@
     document.querySelectorAll('.met-alt').forEach(function (b) {
       b.setAttribute('aria-pressed', String(SIM.respostas[q.id] === Number(b.dataset.i)));
     });
-    document.querySelectorAll('.met-num').forEach(function (b, i) {
+    document.querySelectorAll('.met-num[data-qid]').forEach(function (b, i) {
       var resp = SIM.respostas[questoes[i] && questoes[i].id] != null;
       b.classList.toggle('respondida', resp);
       b.setAttribute('aria-label', 'Questão ' + (i + 1) + (resp ? ', respondida' : ', em branco'));
@@ -1279,6 +1469,12 @@
     SIM.entregando = true; SIM.confirmEntregar = true;
     repintarSimulado();
     try {
+      if (SIM.aberto.redacao && SIM.aberto.redacao.tema) {
+        try {
+          await CTX.api('simuladoRedacaoSalvar',
+            { id: SIM.aberto.id, texto: SIM.redacaoTexto || '' });
+        } catch (eRed) { /* entrega segue com o que já estava salvo */ }
+      }
       var resultado = await CTX.api('simuladoEntregar', { id: SIM.aberto.id, respostas: SIM.respostas });
       apagarLocal(SIM.aberto.id);
       SIM.resultado = resultado;
@@ -1348,16 +1544,63 @@
       var campo = el.dataset.metodoChange;
       if (campo === 'concurso') {
         SIM.pedido.concursoId = el.value;
+        SIM.pedido.distEditada = false;
         repintarSimulado('[data-metodo-change="concurso"]');
+      } else if (campo === 'redacaoTema') {
+        SIM.pedido.redacaoTema = Number(el.value) || 0;
+      } else if (campo === 'dist') {
+        SIM.pedido.distribuicao[el.dataset.m] = Math.max(0, Number(el.value) || 0);
+        SIM.pedido.distEditada = true;
+        repintarSimulado('[data-metodo-change="dist"][data-m="' + CSS.escape(el.dataset.m) + '"]');
       } else if (campo === 'tempo') {
         SIM.pedido.tempoSeg = Number(el.value) || SIM.pedido.tempoSeg;
       } else if (campo === 'materia') {
         var lista = SIM.pedido.materias, i = lista.indexOf(el.value);
         if (el.checked && i < 0) lista.push(el.value);
         if (!el.checked && i >= 0) lista.splice(i, 1);
+        SIM.pedido.distEditada = false;
         repintarSimulado('[data-metodo-change="materia"][value="' + CSS.escape(el.value) + '"]');
       }
       // 'meta': só vale ao tocar em Salvar (botão ao lado do select)
+    });
+
+    var redacaoTimer = null;
+    document.addEventListener('input', function (e) {
+      var el = e.target.closest && e.target.closest('[data-metodo-redacao]');
+      if (!el || !CTX || !SIM.aberto || SIM.fase !== 'prova') return;
+      SIM.redacaoTexto = el.value;
+      gravarRedacaoLocal();
+      var pal = document.querySelector('[data-metodo-redacao-palavras]');
+      if (pal) {
+        var n = contarPalavras(SIM.redacaoTexto);
+        pal.textContent = n + (n === 1 ? ' palavra' : ' palavras');
+      }
+      var salvo = document.querySelector('[data-metodo-redacao-salvo]');
+      if (salvo) salvo.textContent = 'Salvando…';
+      if (redacaoTimer) clearTimeout(redacaoTimer);
+      redacaoTimer = setTimeout(function () {
+        if (!CTX || !SIM.aberto || SIM.fase !== 'prova') return;
+        var id = SIM.aberto.id, texto = SIM.redacaoTexto;
+        Promise.resolve().then(function () {
+          return CTX.api('simuladoRedacaoSalvar', { id: id, texto: texto });
+        }).then(function (r) {
+          if (r && r.expirado && r.resultado) {
+            pararTimer();
+            apagarLocal(id);
+            SIM.resultado = r.resultado;
+            SIM.aberto = null;
+            SIM.fase = 'resultado';
+            repintarSimulado();
+            avisar(r.mensagem || 'Tempo esgotado — simulado entregue!');
+            return;
+          }
+          var el2 = document.querySelector('[data-metodo-redacao-salvo]');
+          if (el2) el2.textContent = 'Redação salva ✓';
+        }).catch(function () {
+          var el2 = document.querySelector('[data-metodo-redacao-salvo]');
+          if (el2) el2.textContent = 'Sem conexão — texto guardado neste aparelho.';
+        });
+      }, 800);
     });
 
     document.addEventListener('click', async function (e) {
@@ -1410,13 +1653,45 @@
           }
           CTX.estudar({ simuladoIds: ids,
             nomeCaderno: (fila && fila.grupo && fila.grupo.rotulo) || pedidoRev.titulo });
+        } else if (acao === 'abaSimulado') {
+          SIM.aba = b.dataset.v === 'montar' ? 'montar' : 'disponiveis';
+          repintarSimulado('[data-metodo="abaSimulado"][data-v="' + SIM.aba + '"]');
+        } else if (acao === 'montarConcurso') {
+          SIM.pedido.fonte = 'concurso';
+          SIM.pedido.concursoId = b.dataset.v;
+          SIM.pedido.distEditada = false;
+          SIM.aba = 'montar';
+          repintarSimulado('[data-metodo="comecarSimulado"]');
+          if (typeof window !== 'undefined') window.scrollTo(0, 0);
+        } else if (acao === 'formato') {
+          SIM.pedido.formato = b.dataset.v === 'prova' ? 'prova' : 'treino';
+          if (SIM.pedido.formato === 'prova') {
+            if ([80, 100, 120].indexOf(SIM.pedido.quantidade) < 0) SIM.pedido.quantidade = 80;
+            SIM.pedido.tempoSeg = 14400;
+            SIM.pedido.redacao = true;
+          } else {
+            if (SIM.pedido.quantidade > 80) SIM.pedido.quantidade = 20;
+            SIM.pedido.tempoSeg = temposPara(SIM.pedido.quantidade)[1];
+            SIM.pedido.redacao = false;
+          }
+          SIM.pedido.distEditada = false;
+          repintarSimulado('[data-metodo="formato"][data-v="' + SIM.pedido.formato + '"]');
+        } else if (acao === 'redacaoToggle') {
+          SIM.pedido.redacao = b.dataset.v === 'sim';
+          repintarSimulado('[data-metodo="redacaoToggle"][data-v="' + b.dataset.v + '"]');
+        } else if (acao === 'distIgual') {
+          SIM.pedido.distEditada = false;
+          repintarSimulado('[data-metodo="distIgual"]');
         } else if (acao === 'fonte') {
           SIM.pedido.fonte = b.dataset.v;
+          SIM.pedido.distEditada = false;
           repintarSimulado('[data-metodo="fonte"][data-v="' + b.dataset.v + '"]');
         } else if (acao === 'quantidade') {
           SIM.pedido.quantidade = Number(b.dataset.v) || 20;
-          var tempos = temposPara(SIM.pedido.quantidade);
-          if (tempos.indexOf(SIM.pedido.tempoSeg) < 0) SIM.pedido.tempoSeg = tempos[1];
+          if (SIM.pedido.formato !== 'prova') {
+            var tempos = temposPara(SIM.pedido.quantidade);
+            if (tempos.indexOf(SIM.pedido.tempoSeg) < 0) SIM.pedido.tempoSeg = tempos[1];
+          }
           repintarSimulado('[data-metodo="quantidade"][data-v="' + b.dataset.v + '"]');
         } else if (acao === 'comecarModelo') {
           SIM.ocupado = true; SIM.erro = ''; SIM.erroCodigo = '';
@@ -1439,6 +1714,12 @@
           var pedido = { quantidade: p.quantidade, tempoSeg: p.tempoSeg };
           if (p.fonte === 'concurso') pedido.concursoId = p.concursoId;
           if (p.fonte === 'materias') pedido.materias = p.materias.slice();
+          if (p.formato === 'prova') {
+            pedido.redacao = !!p.redacao;
+            pedido.redacaoTema = p.redacaoTema || 0;
+            var ddPedido = distribuicaoAtual(CTX);
+            if (ddPedido.materias.length) pedido.distribuicao = ddPedido.dist;
+          }
           SIM.ocupado = true; SIM.erro = ''; SIM.erroCodigo = '';
           repintarSimulado();
           try {
@@ -1508,9 +1789,10 @@
           agendarSalvar();
         } else if (acao === 'irQuestao' || acao === 'anterior' || acao === 'proxima') {
           var totalQ = (SIM.aberto.questoes || []).length;
-          if (acao === 'irQuestao') SIM.pos = Number(b.dataset.i) || 0;
+          var limitePos = SIM.aberto.redacao && SIM.aberto.redacao.tema ? totalQ : totalQ - 1;
+          if (acao === 'irQuestao') SIM.pos = Math.min(limitePos, Number(b.dataset.i) || 0);
           if (acao === 'anterior') SIM.pos = Math.max(0, SIM.pos - 1);
-          if (acao === 'proxima') SIM.pos = Math.min(totalQ - 1, SIM.pos + 1);
+          if (acao === 'proxima') SIM.pos = Math.min(limitePos, SIM.pos + 1);
           SIM.confirmEntregar = false;
           repintarSimulado('.met-questao-titulo');
         } else if (acao === 'entregar') {
@@ -1599,6 +1881,11 @@
     montarSecaoPainel: secaoPainelHTML,
     _ctx: null,
     _sim: SIM,
+    _distIgual: distIgual,
+    _somaDist: somaDist,
+    _contarPalavras: contarPalavras,
+    _montarHTML: montarHTML,
+    _provaHTML: provaHTML,
   };
   if (typeof window !== 'undefined') window.BizuMetodo = BizuMetodo;
   if (typeof module !== 'undefined' && module.exports) module.exports = BizuMetodo;

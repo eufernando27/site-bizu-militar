@@ -854,3 +854,20 @@ code{background:var(--fundo);padding:3px 8px;border-radius:6px;overflow-wrap:any
   body:has(.tf-trilha) main{padding-bottom:80px}
   body:has(.tf-trilha){scroll-padding-bottom:88px}
 }
+
+/* Simulados em duas abas + prova completa com redação (28/12/2026) */
+.sb-abas{display:flex;gap:8px;flex-wrap:wrap}
+.sb-abas button{flex:1 1 200px;min-height:52px;font-size:16px;font-weight:800;border:1.5px solid var(--linha);border-radius:12px;background:var(--papel);color:var(--cinza)}
+.sb-abas [aria-selected=true]{background:var(--tinta);border-color:var(--tinta);color:var(--amarelo)}
+.sb-sub{margin:22px 0 4px;font-size:19px}
+.sb-concursos{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr));gap:12px;margin-top:12px}
+.sb-concurso{border:1.5px solid var(--linha);border-radius:12px;padding:14px;display:grid;gap:4px;align-content:start;background:var(--papel)}
+.sb-concurso button,.sb-concurso .bt{margin-top:8px;min-height:44px}
+.sb-dist-editor{display:grid;gap:8px}
+.sb-dist-linha{display:flex;align-items:center;gap:12px;font-weight:600}
+.sb-dist-linha span{flex:1}
+.sb-dist-linha input{width:88px;flex:none;text-align:center;font-variant-numeric:tabular-nums}
+.sb-redacao{min-height:320px;line-height:1.6}
+.sb-redacao-texto{border:1.5px solid var(--linha);border-radius:12px;padding:16px 18px;background:var(--fundo);display:grid;gap:10px;width:100%}
+.sb-redacao-texto p{margin:0;line-height:1.65}
+.met-num-redacao{padding:4px 14px;font-weight:700}
