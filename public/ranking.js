@@ -36,6 +36,13 @@
       esc(inicial) + '</span>';
   }
 
+  // Busca ao vivo (busca-lista.js), só na lista completa; sem o script,
+  // a tela sai como antes, sem campo.
+  function campoBusca(o) {
+    return (typeof window !== 'undefined' && window.BizuBusca && window.BizuBusca.campo)
+      ? window.BizuBusca.campo(o) : '';
+  }
+
   function linhaHTML(linha, esc, n1) {
     var top = linha.posicao <= 3;
     var nome = esc(linha.nome) +
@@ -43,7 +50,8 @@
         (linha.oculto ? ' · oculto' : '') + '</span>' : '') +
       (linha.pro ? ' <span class="selo rk-pro">Pro</span>' : '');
     return '<div class="rk-linha' + (top ? ' rk-top rk-top-' + linha.posicao : '') +
-      (linha.voce ? ' rk-voce' : '') + '">' +
+      (linha.voce ? ' rk-voce' : '') + '" data-busca-texto="' +
+      esc(String(linha.nome || '') + (linha.voce ? ' você' : '')) + '">' +
       '<span class="rk-pos">' + (top
         ? '<img src="img/logo-128.png" alt="" width="30" height="30">' +
           '<b>' + linha.posicao + 'º</b>'
@@ -75,7 +83,10 @@
         '<p class="cinza">Responda a primeira questão e seja o primeiro ' +
         'do ranking.</p><a class="bt sol" href="#questoes">Responder questões</a></div>';
     } else {
-      corpo = '<div class="rk-lista">' +
+      corpo = campoBusca({ alvo: '#rk-lista-completa', rotulo: 'Pesquisar aluno',
+          placeholder: 'Ex.: nome do aluno', singular: 'aluno', plural: 'alunos',
+          item: '.rk-linha' }) +
+        '<div class="rk-lista" id="rk-lista-completa">' +
         r.top.map(function (l) { return linhaHTML(l, esc, n1); }).join('') +
         '</div>' +
         (r.participantes > r.top.length

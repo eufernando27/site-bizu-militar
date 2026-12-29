@@ -32,6 +32,13 @@
     }
   ];
 
+  // Busca ao vivo (busca-lista.js) sobre modelos + grade de concursos;
+  // sem o script, o catálogo sai como antes, sem campo.
+  function campoBusca(o) {
+    return (typeof window !== 'undefined' && window.BizuBusca && window.BizuBusca.campo)
+      ? window.BizuBusca.campo(o) : '';
+  }
+
   function catalogoHTML(esc, concursos, total) {
     var h = '<div class="caixa met-bloco sb-banco">'
       + '<p class="met-etiqueta">Simulados disponíveis</p>'
@@ -39,9 +46,15 @@
       + '<p class="cinza">Simulados fiéis ao edital, montados na estrutura da prova: mesma quantidade '
       + 'de questões, mesma distribuição por matéria e mesmo tempo. Relógio correndo e gabarito só no fim. '
       + 'Novos concursos entram aqui conforme são publicados — e, enquanto o seu não tem modelo pronto, '
-      + 'você monta o seu na aba <b>Monte seu simulado</b>, com as matérias do seu edital.</p>';
+      + 'você monta o seu na aba <b>Monte seu simulado</b>, com as matérias do seu edital.</p>'
+      + campoBusca({ alvo: '#sb-lista-busca', rotulo: 'Pesquisar simulado ou concurso',
+          placeholder: 'Ex.: PC MG, Investigador, PRF', singular: 'resultado',
+          plural: 'resultados', item: '.sb-card, .sb-concurso',
+          grupo: '.sb-grupo-busca' })
+      + '<div id="sb-lista-busca"><div class="sb-grupo-busca">';
     MODELOS.forEach(function (m) {
-      h += '<article class="sb-card">'
+      h += '<article class="sb-card" data-busca-texto="'
+        + esc([m.titulo, m.numero, m.banca, m.situacao].join(' ')) + '">'
         + '<div class="sb-topo"><span class="sb-selo">' + esc(m.situacao) + '</span>'
         + (m.gratuito ? '<span class="sb-selo sb-gratis">Grátis</span>' : '<span class="sb-selo">Pro</span>')
         + '<span class="sb-numero">' + esc(m.numero) + '</span></div>'
@@ -58,16 +71,18 @@
         + (m.pdf ? '<a class="bt" href="' + esc(m.pdf) + '" target="_blank" rel="noopener">Baixar em PDF</a>' : '')
         + '</div></article>';
     });
+    h += '</div>';
     var lista = (concursos || []).filter(function (c) { return c && c.nome; });
     if (lista.length) {
-      h += '<h3 class="sb-sub">Simulado por concurso</h3>'
+      h += '<div class="sb-grupo-busca"><h3 class="sb-sub">Simulado por concurso</h3>'
         + '<p class="cinza peq">Todos os concursos do site têm simulado: toque no seu e monte '
         + 'na hora, já com as matérias do edital — treino rápido ou prova completa de até '
         + '120 questões, 5 horas e redação.</p>'
         + '<div class="sb-concursos">' + lista.map(function (c) {
             var travado = c.bloqueado && !total;
             var mats = (c.materias || []).length;
-            return '<article class="sb-concurso"><b>' + esc(c.nome) + '</b>'
+            return '<article class="sb-concurso" data-busca-texto="'
+              + esc([c.nome, c.cargo || ''].join(' ')) + '"><b>' + esc(c.nome) + '</b>'
               + (c.cargo ? '<span class="cinza peq">' + esc(c.cargo) + '</span>' : '')
               + (mats ? '<span class="cinza peq">' + mats + (mats === 1 ? ' matéria do edital' : ' matérias do edital') + '</span>' : '')
               + (travado
@@ -75,10 +90,12 @@
                   : '<button type="button" data-metodo="montarConcurso" data-v="' + esc(c.id)
                     + '">Montar simulado</button>')
               + '</article>';
-          }).join('') + '</div>';
+          }).join('') + '</div></div>';
     }
-    return h + '</div>';
+    return h + '</div></div>';
   }
 
-  window.BizuSimuladosBanco = { MODELOS: MODELOS, catalogoHTML: catalogoHTML };
+  var BizuSimuladosBanco = { MODELOS: MODELOS, catalogoHTML: catalogoHTML };
+  if (typeof window !== 'undefined') window.BizuSimuladosBanco = BizuSimuladosBanco;
+  if (typeof module !== 'undefined' && module.exports) module.exports = BizuSimuladosBanco;
 })();

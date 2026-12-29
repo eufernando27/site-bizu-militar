@@ -965,3 +965,26 @@ code{background:var(--fundo);padding:3px 8px;border-radius:6px;overflow-wrap:any
 .tf-assunto-bt{border:0;background:none;padding:2px 0;color:inherit;font:inherit;text-align:left;cursor:pointer;text-decoration:underline;text-decoration-color:var(--linha);text-underline-offset:3px}
 .tf-assunto-bt:hover,.tf-assunto-bt:focus-visible{text-decoration-color:currentColor}
 .tf-edital li[hidden],.tf-edital-materia[hidden]{display:none}
+
+/* Busca ao vivo em listas (busca-lista.js) — mesmo padrão do Pesquisar assunto */
+.busca-lista{display:grid;gap:6px;margin:0 0 14px;max-width:520px}
+.busca-lista label{display:grid;gap:4px;font-size:12.5px;font-weight:600;color:var(--cinza)}
+.busca-lista input[type=search]{min-height:40px;padding:6px 10px;font-size:14.5px;border:1px solid var(--linha);border-radius:9px;width:100%}
+.busca-lista-conta,.busca-lista-nenhum{margin:0}
+.busca-oculto{display:none!important}
+
+/* Questões no tablet (29/12/2026): palco sempre na coluna larga, filtros
+   sem sobrepor. Antes, com aviso presente, o palco caía na coluna estreita
+   dos filtros (270px) e a questão ficava espremida/embaralhada. */
+.estudo>.titulo,.estudo>.voltar-linha{grid-column:1/-1;min-width:0}
+.estudo>.filtros{grid-column:1;min-width:0;max-height:calc(100dvh - 102px);overflow-y:auto;overscroll-behavior:contain;padding-right:2px}
+.estudo>#palco,.estudo>.aviso-plano{grid-column:2;min-width:0}
+.estudo .filtros input,.estudo .filtros select{width:100%;min-width:0}
+.lista-assuntos{position:absolute;top:calc(100% + 4px);left:0;right:0;z-index:30;box-shadow:0 14px 34px rgb(0 0 0/.18)}
+@media(max-width:1024px){
+  .estudo{grid-template-columns:minmax(0,1fr)}
+  .estudo>.filtros,.estudo>#palco,.estudo>.aviso-plano{grid-column:1}
+  .estudo>.filtros{position:static;max-height:none;overflow:visible}
+  .estudo .filtros summary{display:flex;align-items:center;gap:8px;min-height:44px;font-weight:650;cursor:pointer}
+}
+.met-card .busca-lista label,.pa-des-disciplinas .busca-lista label{color:#b8b2a2}

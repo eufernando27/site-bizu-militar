@@ -257,6 +257,12 @@
     return '<div class="pista met-pista" role="img" aria-label="' + escPadrao(rotulo || (pct + '%')) + '">'
       + '<i class="' + classeBarra(pct) + '" style="width:' + pct + '%"></i></div>';
   }
+  // Busca ao vivo em lista longa (busca-lista.js, carregado antes no
+  // index); sem o script, a tela sai como antes, sem campo.
+  function campoBusca(o) {
+    return (typeof window !== 'undefined' && window.BizuBusca && window.BizuBusca.campo)
+      ? window.BizuBusca.campo(o) : '';
+  }
   function erroHTML(erro, codigo) {
     if (!erro) return '';
     var cta = ((codigo === 'plano' || codigo === 'limite') && !temProCtx(null))
@@ -451,9 +457,15 @@
       + 'de qual curso, caderno ou treino está revisando.</p>';
     if (!principal) h += conviteEscolherCurso(ctx);
     if (grupos.length) {
-      h += grupos.map(function (g) {
+      if (grupos.length >= 5) {
+        h += campoBusca({ alvo: '#met-revisao-grupos-card',
+          rotulo: 'Pesquisar grupo de revisão',
+          placeholder: 'Ex.: CFO, caderno, simulado',
+          singular: 'grupo', plural: 'grupos', item: '.met-grupo-rev' });
+      }
+      h += '<div class="pilha" id="met-revisao-grupos-card">' + grupos.map(function (g) {
         return linhaGrupoRevisao(g, ctx, rev.sessaoMax);
-      }).join('');
+      }).join('') + '</div>';
     } else if (rev.vencidas > 0) {
       // servidor antigo, sem grupos: sessão única rotulada como geral
       h += '<p><b>' + n1(rev.vencidas, 'questão vencida', 'questões vencidas')
@@ -512,10 +524,12 @@
 
   /* ---------- 2) seção do painel (#painel): mapa de progresso ---------- */
 
-  function linhaProgresso(item, ctx, rotulo, sub, treinar) {
+  function linhaProgresso(item, ctx, rotulo, sub, treinar, buscaTexto) {
     var esc = escDe(ctx), pct = percentualDe(item);
     var feitas = item.feitas || (item.certas || 0) + (item.erradas || 0);
-    return '<div class="met-linha"><div class="met-linha-topo"><span><b>' + esc(rotulo) + '</b>'
+    return '<div class="met-linha" data-busca-texto="'
+      + esc(buscaTexto || ((rotulo || '') + ' ' + (sub || '')))
+      + '"><div class="met-linha-topo"><span><b>' + esc(rotulo) + '</b>'
       + (item.doCurso ? ' <span class="met-selo-curso">do seu curso</span>' : '')
       + (sub ? ' <span class="cinza peq">' + esc(sub) + '</span>' : '') + '</span>'
       + '<span class="met-linha-num"><b>' + pct + '%</b> <span class="cinza peq">'
@@ -650,15 +664,22 @@
       if (!grupos.length) {
         h += '<p class="cinza">Os tópicos aparecem conforme você responde questões de cada assunto.</p>';
       }
-      h += grupos.map(function (g) {
-        return '<h4 class="met-grupo">' + esc(g.materia) + '</h4>'
+      if (prog.topicos.length >= 8) {
+        h += campoBusca({ alvo: '#met-progresso-topicos',
+          rotulo: 'Pesquisar tópico', placeholder: 'Ex.: crase, Geografia',
+          singular: 'tópico', plural: 'tópicos',
+          item: '.met-linha', grupo: '.met-grupo-topicos' });
+      }
+      h += '<div id="met-progresso-topicos">' + grupos.map(function (g) {
+        return '<div class="met-grupo-topicos"><h4 class="met-grupo">' + esc(g.materia) + '</h4>'
           + g.topicos.map(function (t) {
             return linhaProgresso(t, ctx, t.assunto || 'Sem assunto',
               t.questoesBanco ? 'banco: ' + n1(t.questoesBanco, 'questão', 'questões') : '',
               botaoTreinar(ctx, t.materia, t.assunto, 'Questões')
-              + botaoAula(ctx, t.materia, t.assunto));
-          }).join('');
-      }).join('') + '</div>';
+              + botaoAula(ctx, t.materia, t.assunto),
+              (t.materia || g.materia || '') + ' ' + (t.assunto || ''));
+          }).join('') + '</div>';
+      }).join('') + '</div></div>';
     } else {
       // Free: só o geral acima. Ponto fraco + mapa por matéria/tópico são
       // do Pro (nem vêm no JSON) — aqui é vitrine borrada + CTA.
@@ -721,14 +742,26 @@
     var h = '<article class="met-card"><p class="met-etiqueta">🎯 Onde você precisa corrigir</p>'
       + '<p class="peq cinza">Suas erradas separadas por matéria e assunto. '
       + 'A barrinha branca na barra é a média dos alunos naquele tópico.</p>';
-    h += materias.map(function (m) {
+    var totalAssuntos = materias.reduce(function (a, m) {
+      return a + ((m.assuntos || []).length);
+    }, 0);
+    if (totalAssuntos >= 6) {
+      h += campoBusca({ alvo: '#met-onde-corrigir-lista',
+        rotulo: 'Pesquisar tópico para corrigir',
+        placeholder: 'Ex.: crase, Português',
+        singular: 'tópico', plural: 'tópicos',
+        item: '.met-top-assunto', grupo: '.met-top-materia' });
+    }
+    h += '<div class="pilha" id="met-onde-corrigir-lista">' + materias.map(function (m) {
       var hm = '<div class="met-top-materia"><div class="met-grupo-topo">'
         + '<b>' + esc(m.materia) + '</b>'
         + '<span class="met-grupo-qtd">' + n1(m.naFila, 'na fila', 'na fila') + '</span></div>'
         + '<p class="peq">' + comparativoHTML(m, ctx) + '</p>'
         + barraComparativo(m)
         + (m.assuntos || []).map(function (a) {
-          return '<div class="met-top-assunto"><div class="met-grupo-topo">'
+          return '<div class="met-top-assunto" data-busca-texto="'
+            + esc((m.materia || '') + ' ' + (a.assunto || ''))
+            + '"><div class="met-grupo-topo">'
             + '<span>' + esc(a.assunto) + '</span>'
             + '<span class="peq cinza">' + n1(a.naFila, 'errada na fila', 'erradas na fila')
             + (a.vencidas ? ' · <b>' + a.vencidas + ' pra hoje</b>'
@@ -748,7 +781,7 @@
         }).join('')
         + '</div>';
       return hm;
-    }).join('');
+    }).join('') + '</div>';
     return h + '</article>';
   }
 
@@ -815,13 +848,19 @@
           + '<a class="met-link" href="#simulado">Fazer um simulado</a></div></article>';
       }
     } else if (grupos.length) {
-      h += grupos.map(function (g) {
-        return '<article class="met-card">' + linhaGrupoRevisao(g, ctx, rev.sessaoMax)
+      if (grupos.length >= 5) {
+        h += campoBusca({ alvo: '#met-revisao-grupos',
+          rotulo: 'Pesquisar grupo de revisão',
+          placeholder: 'Ex.: CFO, caderno, simulado',
+          singular: 'grupo', plural: 'grupos', item: '.met-grupo-card' });
+      }
+      h += '<div class="pilha" id="met-revisao-grupos">' + grupos.map(function (g) {
+        return '<article class="met-card met-grupo-card">' + linhaGrupoRevisao(g, ctx, rev.sessaoMax)
           + (g.totalFila > g.vencidas
             ? '<p class="peq cinza">Fila completa deste grupo: '
               + n1(g.totalFila, 'questão', 'questões') + '.</p>' : '')
           + '</article>';
-      }).join('');
+      }).join('') + '</div>';
     } else if (rev.vencidas > 0) {
       h += '<article class="met-card"><p class="met-etiqueta">Pra hoje · revisão geral</p>'
         + '<p class="met-numero">' + rev.vencidas + '<span class="cinza"> '
@@ -1033,10 +1072,13 @@
     }
     if (p.fonte === 'materias') {
       h += '<div class="met-campo"><span class="met-rotulo" id="met-materias-rotulo">Matérias do simulado</span>'
-        + '<div class="met-checks" role="group" aria-labelledby="met-materias-rotulo">'
+        + (materias.length >= 8 ? campoBusca({ alvo: '#met-materias-lista',
+            rotulo: 'Pesquisar matéria', placeholder: 'Ex.: Geografia',
+            singular: 'matéria', plural: 'matérias', item: '.met-check-item' }) : '')
+        + '<div class="met-checks" id="met-materias-lista" role="group" aria-labelledby="met-materias-rotulo">'
         + (materias.length ? materias.map(function (m) {
           var qtd = ctx.S.materias[m] && ctx.S.materias[m].questoes;
-          return '<label class="lado"><input type="checkbox" data-metodo-change="materia" value="' + esc(m) + '"'
+          return '<label class="lado met-check-item"><input type="checkbox" data-metodo-change="materia" value="' + esc(m) + '"'
             + (p.materias.indexOf(m) >= 0 ? ' checked' : '') + '><span>' + esc(m)
             + (qtd ? ' <span class="cinza peq">(' + n1(qtd, 'questão', 'questões') + ')</span>' : '')
             + '</span></label>';
@@ -1140,14 +1182,17 @@
     var hist = (SIM.status && SIM.status.historico) || [];
     if (!hist.length) return '';
     return '<div class="caixa met-bloco"><h2>Seus últimos simulados</h2><p class="cinza peq">Todos ficam em <a href="#simulados">Meu perfil → Meus simulados</a>, junto com os do Caveira.</p>'
-      + hist.map(function (item) {
-        return '<div class="item"><span><b>' + esc(item.titulo || 'Simulado') + '</b><br>'
+      + (hist.length >= 5 ? campoBusca({ alvo: '#met-historico-simulados',
+          rotulo: 'Pesquisar simulado', placeholder: 'Ex.: CFO, PRF',
+          singular: 'simulado', plural: 'simulados', item: '.met-hist-item' }) : '')
+      + '<div id="met-historico-simulados">' + hist.map(function (item) {
+        return '<div class="item met-hist-item"><span><b>' + esc(item.titulo || 'Simulado') + '</b><br>'
           + '<span class="cinza peq">' + (item.entregueEm ? dataBR(item.entregueEm) + ' · ' : '')
           + (item.certas || 0) + '/' + (item.total || 0) + ' certas'
           + (item.percentual != null ? ' · ' + item.percentual + '%' : '')
           + (item.situacao && item.situacao !== 'entregue' ? ' · ' + esc(item.situacao) : '')
           + '</span></span><b class="met-hist-nota">' + notaBR(item.nota) + '</b></div>';
-      }).join('') + '</div>';
+      }).join('') + '</div></div>';
   }
 
   function provaHTML(ctx) {
@@ -1273,11 +1318,14 @@
 
     if ((r.porMateria || []).length) {
       h += '<div class="caixa met-bloco"><h2>Por matéria</h2>'
-        + r.porMateria.map(function (m) {
+        + (r.porMateria.length >= 6 ? campoBusca({ alvo: '#met-resultado-materias',
+            rotulo: 'Pesquisar matéria', placeholder: 'Ex.: Português',
+            singular: 'matéria', plural: 'matérias', item: '.met-linha' }) : '')
+        + '<div id="met-resultado-materias">' + r.porMateria.map(function (m) {
           return linhaProgresso(
             { certas: m.certas, feitas: m.total, percentual: m.percentual }, ctx, m.materia,
             (m.certas || 0) + '/' + (m.total || 0) + ' certas', botaoTreinar(ctx, m.materia, ''));
-        }).join('') + '</div>';
+        }).join('') + '</div></div>';
     }
 
     if (r.redacao && r.redacao.tema) {
@@ -1309,7 +1357,11 @@
       h += '<div class="caixa met-bloco"><h2>Revisão comentada</h2>'
         + '<p class="cinza peq">Toque numa questão pra ver sua resposta, o gabarito e o comentário. '
         + 'As erradas entram na sua <a href="#revisao">revisão espaçada</a>.</p>'
-        + itens.map(function (item, i) {
+        + (itens.length >= 8 ? campoBusca({ alvo: '#met-revisao-comentada',
+            rotulo: 'Pesquisar questão da revisão',
+            placeholder: 'Ex.: crase, Português, questão 12',
+            singular: 'questão', plural: 'questões', item: '.met-rev' }) : '')
+        + '<div id="met-revisao-comentada">' + itens.map(function (item, i) {
           var q = item.questao || {};
           return '<details class="met-rev"><summary><span class="bola ' + (item.ok ? 'v' : 'x') + '" aria-hidden="true">'
             + (item.ok ? '✓' : '✗') + '</span><span class="met-rev-titulo"><b>Questão ' + (i + 1) + '</b> · '
@@ -1331,7 +1383,7 @@
             + (q.materia ? '<div class="linha">' + botaoTreinar(ctx, q.materia, q.assunto,
               q.assunto ? 'Treinar esse tópico' : 'Treinar essa matéria') + '</div>' : '')
             + '</div></details>';
-        }).join('') + '</div>';
+        }).join('') + '</div></div>';
     }
     return h + '</div></section>';
   }
@@ -1440,7 +1492,20 @@
     if (typeof document === 'undefined') return;
     var raiz = document.querySelector('#met-simulado-raiz');
     if (!raiz) return;
+    // Repintar (ex.: marcar uma matéria) não apaga o que a pessoa
+    // pesquisou nas listas: guarda por alvo e reaplica o filtro.
+    var buscas = {};
+    raiz.querySelectorAll('[data-busca-lista]').forEach(function (el) {
+      if (el.value) buscas[el.getAttribute('data-busca-lista')] = el.value;
+    });
     raiz.innerHTML = simuladoInnerHTML(CTX);
+    raiz.querySelectorAll('[data-busca-lista]').forEach(function (el) {
+      var valor = buscas[el.getAttribute('data-busca-lista')];
+      if (valor) {
+        el.value = valor;
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    });
     if (SIM.fase === 'prova') iniciarTimer(); else pararTimer();
     if (focoSeletor) {
       var alvo = raiz.querySelector(focoSeletor);

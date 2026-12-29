@@ -28,6 +28,11 @@
   function esc(v) { return (ctx && ctx.esc || escPadrao)(v); }
   function avisar(m) { if (ctx && ctx.avisar) ctx.avisar(m); }
   function temPro() { return !!(ctx && ctx.S && ctx.S.eu && (ctx.S.eu.total || ctx.S.eu.admin)); }
+  // Busca ao vivo (busca-lista.js) só em lista longa, pra não inchar a tela.
+  function buscaLista(mostra, o) {
+    return mostra && typeof window !== 'undefined' && window.BizuBusca
+      ? window.BizuBusca.campo(o) : '';
+  }
 
   var CORES = {
     amarelo: { fundo: '#ffd60a', texto: '#1c1a14', nome: 'Amarelo' },
@@ -400,8 +405,11 @@
         '</div></article>';
     }).join('');
     var meus = mapas.length
-      ? '<div class="cartoes">' + mapas.map(function (m) {
-          return '<article class="cartao"><div class="miolo">' +
+      ? buscaLista(mapas.length > 6, { alvo: '#meus-mapas', rotulo: 'Pesquisar mapa salvo', placeholder: 'Ex.: cronograma, português', singular: 'mapa', plural: 'mapas', item: '.cartao' }) +
+        '<div class="cartoes" id="meus-mapas">' + mapas.map(function (m) {
+          return '<article class="cartao" data-busca-texto="' +
+            esc(m.titulo + ' ' + (m.tipo === 'conteudo' ? 'conteúdo' : 'estudos')) +
+            '"><div class="miolo">' +
             '<span class="selo">' + (m.tipo === 'conteudo' ? 'Conteúdo' : 'Estudos') + '</span>' +
             '<h3>' + esc(m.titulo) + '</h3>' +
             '<span class="peq cinza">' + m.caixas + (m.caixas === 1 ? ' caixa' : ' caixas') +
@@ -528,6 +536,7 @@
       return;
     }
     var materias = (ctx && ctx.materias) || [];
+    var assuntos = n.materia ? assuntosDe(n.materia) : [];
     painel.innerHTML = '<div class="caixa mapa-editar">' +
       '<label>Texto da caixa<textarea id="mapa-texto" rows="3" maxlength="240">' +
       esc(n.texto) + '</textarea></label>' +
@@ -538,25 +547,27 @@
           '" aria-label="Cor ' + CORES[k].nome + '" style="background:' +
           CORES[k].fundo + '"></button>';
       }).join('') + '</div></div>' +
+      '<div>' + buscaLista(materias.length > 8, { alvo: '#mapa-materia', rotulo: 'Pesquisar matéria', placeholder: 'Ex.: português, penal', singular: 'matéria', plural: 'matérias', item: 'option' }) +
       '<label>Matéria ligada (abre as questões)<select id="mapa-materia">' +
       '<option value="">Nenhuma</option>' +
       materias.map(function (m) {
         return '<option value="' + esc(m) + '"' +
           (n.materia === m ? ' selected' : '') + '>' + esc(m) + '</option>';
-      }).join('') + '</select></label>' +
+      }).join('') + '</select></label></div>' +
       (n.materia
-        ? '<label>Assunto ligado (opcional)<select id="mapa-assunto">' +
+        ? '<div>' + buscaLista(assuntos.length > 8, { alvo: '#mapa-assunto', rotulo: 'Pesquisar assunto', placeholder: 'Ex.: crase, verbos', singular: 'assunto', plural: 'assuntos', item: 'option' }) +
+          '<label>Assunto ligado (opcional)<select id="mapa-assunto">' +
           '<option value="">Matéria toda</option>' +
-          assuntosDe(n.materia).map(function (par) {
+          assuntos.map(function (par) {
             return '<option value="' + esc(par[0]) + '"' +
               (n.assunto === par[0] ? ' selected' : '') + '>' +
               esc(par[0]) + ' (' + par[1] + ')</option>';
           }).join('') +
-          (n.assunto && !assuntosDe(n.materia).some(function (par) {
+          (n.assunto && !assuntos.some(function (par) {
               return par[0] === n.assunto; })
             ? '<option value="' + esc(n.assunto) + '" selected>' +
               esc(n.assunto) + '</option>' : '') +
-          '</select></label>'
+          '</select></label></div>'
         : '') +
       '<div class="linha">' +
       (n.materia ? '<button class="sol mini" data-mapa="treinar">Resolver questões de ' +

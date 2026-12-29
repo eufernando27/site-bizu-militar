@@ -23,6 +23,11 @@
     return Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
   };
   var quandoPadrao = function (t) { return t ? new Date(t).toLocaleDateString('pt-BR') : ''; };
+  // Busca ao vivo (busca-lista.js) só em lista longa, pra não inchar o painel.
+  var buscaLista = function (mostra, o) {
+    return mostra && typeof window !== 'undefined' && window.BizuBusca
+      ? window.BizuBusca.campo(o) : '';
+  };
 
   /* ---------- abas ---------- */
   // chave = abaAdmin do app.js; prova/importar moram dentro de Questões.
@@ -283,7 +288,8 @@
           '<span class="peq cinza">' + num(x.total) + ' · ' + reais(x.bruto) + '</span></div>';
       }).join('') || '<p class="cinza">Nada no período.</p>';
     };
-    var trans = (P.transacoes || []).map(function (x) {
+    var transLista = P.transacoes || [];
+    var trans = transLista.map(function (x) {
       return '<div class="item"><span><b>' + esc(x.nome || 'Conta excluída') + '</b>, ' + reais(x.valor) +
         '<br><span class="peq cinza">' + dataHora(x.t) + ' · ' + esc(x.email || '—') +
         ' · plano ' + esc(x.plano || '—') + ' · ' + esc(METODO[x.metodo] || x.metodo || '—') +
@@ -315,7 +321,9 @@
       '</div>' +
       '<div class="dupla"><div><h3>Por plano</h3><div style="margin-top:8px">' + lista(P.porPlano, 'plano') + '</div></div>' +
       '<div><h3>Por método</h3><div style="margin-top:8px">' + lista(P.porMetodo, 'metodo') + '</div></div></div>' +
-      '<h3 style="margin-top:18px">Transações do período</h3><div style="margin-top:8px">' +
+      '<h3 style="margin-top:18px">Transações do período</h3>' +
+      buscaLista(transLista.length > 8, { alvo: '#adm-transacoes', rotulo: 'Pesquisar transação', placeholder: 'Nome, e-mail, plano ou nº do Mercado Pago', singular: 'transação', plural: 'transações', item: '.item' }) +
+      '<div id="adm-transacoes" style="margin-top:8px">' +
       (trans || '<p class="cinza">Nenhuma transação no período.</p>') + '</div></div>';
   }
 
@@ -343,7 +351,8 @@
     if (!D) return '<div class="caixa adm-bloco"><h2>Aparelhos por conta</h2>' +
       '<p class="cinza">Ainda não ligado: rode a migration-seguranca-anti-compartilhamento.sql. ' +
       'Cada conta fica limitada a 3 aparelhos ativos.</p></div>';
-    var itens = (D || []).map(function (x) {
+    var listaDisp = D || [];
+    var itens = listaDisp.map(function (x) {
       return '<div class="item"><span><b>' + esc(x.nome || 'Sem nome') + '</b>' +
         (x.alerta ? ' <span class="selo nao">Alerta: ' + num(x.ips7d) + ' IPs em 7 dias</span>' : '') +
         '<br><span class="peq cinza">' + esc(x.email || '') + ' · ' +
@@ -357,7 +366,8 @@
     return '<div class="caixa adm-bloco"><h2>Aparelhos por conta</h2>' +
       '<p class="peq cinza" style="margin:8px 0">Limite de 3 aparelhos ativos por conta; ' +
       'o 4º login desconecta o mais antigo. Alerta quando a conta usa mais de 3 IPs em 7 dias.</p>' +
-      '<div style="margin-top:10px">' +
+      buscaLista(listaDisp.length > 8, { alvo: '#adm-dispositivos', rotulo: 'Pesquisar conta', placeholder: 'Nome ou e-mail', singular: 'conta', plural: 'contas', item: '.item' }) +
+      '<div id="adm-dispositivos" style="margin-top:10px">' +
       (itens || '<p class="cinza">Nenhum aparelho registrado ainda.</p>') + '</div></div>';
   }
 
@@ -421,7 +431,8 @@
       (x.id ? 'Salvar prova' : 'Publicar prova exclusiva') + '</button>' +
       (x.id ? '<button type="button" class="liso" data-c="cancelarProvaPdf">Cancelar</button>' : '') +
       '</div></form>';
-    var lista = (L.provas || []).map(function (p) {
+    var provasLista = L.provas || [];
+    var lista = provasLista.map(function (p) {
       return '<div class="item"><span><b>' + esc(p.orgao) + '</b> · ' + esc(p.banca) +
         ' · ' + esc(p.ano) + (p.tipo ? ' · ' + esc(p.tipo) : '') +
         '<br><span class="peq cinza">' + esc(p.cargo || 'cargo não informado') + ' · ' +
@@ -440,8 +451,9 @@
         '</span></div>';
     }).join('');
     return form +
-      '<div class="caixa adm-bloco"><h2>Provas com PDF (' + num((L.provas || []).length) + ')</h2>' +
-      '<div style="margin-top:10px">' +
+      '<div class="caixa adm-bloco"><h2>Provas com PDF (' + num(provasLista.length) + ')</h2>' +
+      buscaLista(provasLista.length > 8, { alvo: '#adm-provas-pdf', rotulo: 'Pesquisar prova com PDF', placeholder: 'Órgão, banca, cargo ou ano', singular: 'prova', plural: 'provas', item: '.item' }) +
+      '<div id="adm-provas-pdf" style="margin-top:10px">' +
       (lista || '<p class="cinza">Nenhuma prova ainda. Suba a primeira no formulário acima.</p>') +
       '</div><p class="peq cinza" style="margin-top:10px">Excluir apaga o cartão e os PDFs enviados; ' +
       'as questões já cadastradas continuam no banco.</p></div>';

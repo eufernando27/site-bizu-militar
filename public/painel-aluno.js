@@ -20,6 +20,12 @@
   var temPro = function (eu) { return !!(eu && (eu.total || eu.admin)); }; // Pro/admin: sem upsell
   var n1 = function (n, s, p) { return n.toLocaleString('pt-BR') + ' ' + (n === 1 ? s : p); };
   var dataBR = function (d) { return d ? String(d).split('-').reverse().join('/') : 'a definir'; };
+  // Busca ao vivo em lista longa (busca-lista.js, carregado antes no
+  // index); sem o script, a tela sai como antes, sem campo.
+  var campoBusca = function (o) {
+    return (typeof window !== 'undefined' && window.BizuBusca && window.BizuBusca.campo)
+      ? window.BizuBusca.campo(o) : '';
+  };
   var diasAte = function (de, ate) {
     return Math.round((new Date(ate + 'T12:00:00') - new Date(de + 'T12:00:00')) / 864e5);
   };
@@ -285,7 +291,7 @@
             + '<small class="cinza">' + x.total + ' · ' + pc(x.certas, x.total) + '% acerto</small></div>';
         }).join('') + '</div>';
     // Lateral escura: desempenho por disciplinas (Pro)
-    h += '<aside class="pa-des-disciplinas"><h3>Desempenho por disciplinas</h3>';
+    h += '<aside class="pa-des-disciplinas" id="pa-disciplinas-lista"><h3>Desempenho por disciplinas</h3>';
     if ((d.disciplinasBloqueadas || !d.disciplinas) && temPro(ultimoEu)) {
       h += '<p>Desempenho por disciplinas já incluído no seu plano Pro. 💀</p>'
         + '<a class="bt sol pa-des-analisar" href="#painel">Analisar</a>';
@@ -301,7 +307,13 @@
       h += '<p>Suas disciplinas aparecem depois da primeira resposta.</p>';
     } else {
       var fraca = d.disciplinas[0];
-      h += d.disciplinas.slice(0, 6).map(function (m) {
+      var disciplinasVisiveis = d.disciplinas.slice(0, 6);
+      if (disciplinasVisiveis.length >= 5) {
+        h += campoBusca({ alvo: '#pa-disciplinas-lista',
+          rotulo: 'Pesquisar disciplina', placeholder: 'Ex.: Português',
+          singular: 'disciplina', plural: 'disciplinas', item: '.pa-disc' });
+      }
+      h += disciplinasVisiveis.map(function (m) {
         var p = pc(m.certas, m.total);
         return '<div class="pa-disc"><span>' + esc(m.materia) + '</span><b>' + p + '%</b>'
           + '<div class="pa-barra"><i style="width:' + p + '%"></i></div>'

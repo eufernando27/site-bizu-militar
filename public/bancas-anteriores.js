@@ -119,6 +119,14 @@
      de bancas_lista (p.tipo/p.prova); a URL só é pedida no clique, para
      UMA prova, e vale 2 minutos. */
 
+  // Busca ao vivo (busca-lista.js) por banca/órgão/cargo/ano, nas duas
+  // visões (free e Pro); sem o script, a tela sai como antes, sem campo.
+  const campoBusca = o => (typeof window !== 'undefined' && window.BizuBusca && window.BizuBusca.campo)
+    ? window.BizuBusca.campo(o) : '';
+  const buscaProvas = () => campoBusca({ alvo: '#ba-lista-provas', rotulo: 'Pesquisar prova',
+    placeholder: 'Ex.: Cebraspe, PM-ES, 2024', singular: 'prova', plural: 'provas',
+    item: '.ba-cartao' });
+
   function html() {
     const { S, esc, ic, n1 } = ctx;
     const total = totalGeral();
@@ -131,7 +139,7 @@
       return cabeca + `<section class="faixa"><div class="vazio"><h3>As provas anteriores estão chegando</h3><p class="cinza">Estamos cadastrando questões reais com gabarito oficial. Enquanto isso, treine pelas questões inéditas.</p><a class="bt sol" href="#questoes">Ver questões</a></div></section>`;
     }
 
-    const cartoes = provas().map(p => `<article class="cartao"><div class="miolo"><span class="selo">${esc(p.banca)} · ${esc(p.ano)}</span>${p.exclusivo ? `<span class="selo preto">PDF exclusivo</span>` : ''}<h3>${esc(p.orgao)}</h3><span class="cinza">${esc(p.cargo)}</span><span class="peq cinza">${p.exclusivo
+    const cartoes = provas().map(p => `<article class="cartao ba-cartao" data-busca-texto="${esc([p.banca, p.orgao, p.cargo, p.ano, p.tipo || tipoDe(p.prova), p.exclusivo ? 'PDF exclusivo' : ''].filter(Boolean).join(' '))}"><div class="miolo"><span class="selo">${esc(p.banca)} · ${esc(p.ano)}</span>${p.exclusivo ? `<span class="selo preto">PDF exclusivo</span>` : ''}<h3>${esc(p.orgao)}</h3><span class="cinza">${esc(p.cargo)}</span><span class="peq cinza">${p.exclusivo
       ? 'Prova e gabarito em PDF, só no plano Pro'
       : `${n1(p.total, 'questão', 'questões')} · gabarito oficial`}</span>${liberado() && !p.exclusivo
       ? `<button class="sol" data-bancas="prova" data-orgao="${esc(p.orgao)}" data-cargo="${esc(p.cargo)}" data-banca="${esc(p.banca)}" data-ano="${esc(p.ano)}">Resolver prova</button>`
@@ -141,7 +149,8 @@
       // vitrine: contagem + quais provas existem + CTA; nada de enunciado/alternativa
       return cabeca + `<section class="faixa">
         <div class="aviso-plano">${ic('cadeado')}<span>As questões de bancas anteriores são exclusivas do <b>plano Pro</b>. ${S.eu ? 'Assine para resolver todas, sem limite por dia.' : 'Crie a conta grátis para conhecer o site e assine o Pro para liberar esta seção.'}</span><a class="bt sol" href="#planos">Conhecer o plano Pro</a></div>
-        <div class="cartoes">${cartoes}</div>
+        ${buscaProvas()}
+        <div class="cartoes" id="ba-lista-provas">${cartoes}</div>
         <p class="cinza" style="margin-top:18px">No gratuito você continua com as questões inéditas comentadas todos os dias. <a href="#questoes">Treinar agora</a></p>
       </section>`;
     }
@@ -153,7 +162,8 @@
         <label>Matéria<select id="ba-materia" data-bancas-filtro="materia">${opcoes(materias, F.materia, 'Todas', esc)}</select></label>
         <button class="sol" type="submit">Treinar</button>
       </form>
-      <div class="cartoes">${cartoes}</div>
+      ${buscaProvas()}
+      <div class="cartoes" id="ba-lista-provas">${cartoes}</div>
     </section>`;
   }
 
@@ -168,7 +178,19 @@
       listaCompleta = lista;
       const raiz = document.querySelector('#bancas-raiz');
       if (raiz) {
+        // não perder o termo já digitado na busca ao repintar
+        const antes = raiz.querySelector('[data-busca-lista="#ba-lista-provas"]');
+        const termo = antes ? antes.value : '';
+        const focado = antes && document.activeElement === antes;
         raiz.innerHTML = html();
+        if (termo) {
+          const depois = raiz.querySelector('[data-busca-lista="#ba-lista-provas"]');
+          if (depois) {
+            depois.value = termo;
+            depois.dispatchEvent(new Event('input', { bubbles: true }));
+            if (focado) depois.focus();
+          }
+        }
       }
     } catch { /* mantém S.provas */ }
   }
@@ -182,6 +204,7 @@
   }
 
   // eventos próprios (data-bancas*), sem depender dos cliques do app.js
+  if (typeof document !== 'undefined') {
   document.addEventListener('change', e => {
     const s = e.target.closest && e.target.closest('[data-bancas-filtro]');
     if (s) F[s.dataset.bancasFiltro] = s.value;
@@ -205,6 +228,9 @@
     if (!b || !ctx) return;
     ctx.estudar({ origem: 'provas', orgao: b.dataset.orgao, cargo: b.dataset.cargo, banca: b.dataset.banca, ano: b.dataset.ano });
   });
+  }
 
-  window.BizuBancas = { tela, botoesQuestao, baixar, _filtros: F, _total: totalGeral, _liberado: liberado, _tipoDe: tipoDe, _provas: provas, _definirLista: l => { listaCompleta = l; } };
+  const BizuBancas = { tela, botoesQuestao, baixar, _filtros: F, _total: totalGeral, _liberado: liberado, _tipoDe: tipoDe, _provas: provas, _definirLista: l => { listaCompleta = l; } };
+  if (typeof window !== 'undefined') window.BizuBancas = BizuBancas;
+  if (typeof module !== 'undefined' && module.exports) module.exports = BizuBancas;
 })();

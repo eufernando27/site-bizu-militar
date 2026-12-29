@@ -6,7 +6,9 @@
    servidor (RPCs trilha_*): free/visitante nem chama a RPC de dados —
    vê só a vitrine com cadeado e CTA pro plano Pro.
    Fórum: categorias em chips, tópicos, respostas, melhor resposta,
-   denúncia e remoção (autor/admin), denúncias pro admin. Visitante vê
+   denúncia e remoção (autor/admin), denúncias pro admin. Busca ao vivo
+   (busca-lista.js) nos tópicos carregados (título/autor/categoria) e,
+   só quando há muitas categorias, nos chips. Visitante vê
    convite pra entrar/criar conta, sem chamar RPC. Todo texto de aluno
    passa por esc() — nada de HTML do usuário.
    Integração: app.js passa { S, api, esc, ic, n1, avisar, estudar, ir,
@@ -732,20 +734,48 @@
       'Já tenho conta</a></div></div></section>';
   }
 
+  // Busca ao vivo (busca-lista.js, carregado antes no index). Sem o
+  // helper, a lista continua igual, só sem o campo — nada quebra.
+  function buscaListaHTML(opcoes) {
+    if (typeof window === 'undefined' || !window.BizuBusca ||
+        !window.BizuBusca.campo) return '';
+    return window.BizuBusca.campo(opcoes);
+  }
+
   function chipsHTML() {
     var total = forum.categorias.reduce(function (s, c) {
       return s + (Number(c.topicos) || 0);
     }, 0);
     var chip = function (id, nome, qtd) {
-      return '<button class="chip" data-tf="categoria" data-id="' + esc(id) +
-        '" aria-pressed="' + (String(forum.categoria) === String(id)) + '">' +
+      // só categoria de verdade entra na busca dos chips: o "Todas"
+      // fica sempre visível, como saída pra limpar o filtro
+      var buscavel = id !== '' && id != null;
+      return '<button class="chip' + (buscavel ? ' tf-chip-categoria' : '') +
+        '" data-tf="categoria" data-id="' + esc(id) + '"' +
+        (buscavel ? ' data-busca-texto="' + esc(nome) + '"' : '') +
+        ' aria-pressed="' + (String(forum.categoria) === String(id)) + '">' +
         esc(nome) + ' <small>' + (Number(qtd) || 0) + '</small></button>';
     };
-    return '<div class="tf-chips" role="group" aria-label="Categorias do fórum">' +
+    return '<div class="tf-chips" id="tf-forum-categorias" role="group" ' +
+      'aria-label="Categorias do fórum">' +
       chip('', 'Todas', total) +
       forum.categorias.map(function (c) {
         return chip(c.id, c.nome, c.topicos);
       }).join('') + '</div>';
+  }
+
+  // Pesquisar categoria só quando os chips viram uma lista longa
+  // (mais de 8 categorias quebram em várias linhas no celular);
+  // com poucas, o campo só inchava o fórum compacto.
+  function buscaCategoriasHTML() {
+    if (forum.categorias.length <= 8) return '';
+    return buscaListaHTML({
+      alvo: '#tf-forum-categorias',
+      rotulo: 'Pesquisar categoria',
+      placeholder: 'Ex.: Português, CFO',
+      singular: 'categoria', plural: 'categorias',
+      item: '.tf-chip-categoria',
+    });
   }
 
   function novoTopicoHTML() {
@@ -811,7 +841,14 @@
   }
 
   function topicoLinhaHTML(t) {
-    return '<a class="tf-topico" href="#forum-' + esc(t.id) + '">' +
+    // busca do fórum acha por título, autor e categoria — sem o
+    // tempo/contagem de respostas/selos que o textContent traria junto
+    var categoria = t.categoriaNome || (forum.categorias.filter(function (c) {
+      return String(c.id) === String(forum.categoria);
+    })[0] || {}).nome;
+    var buscavel = [t.titulo, t.autor, categoria].filter(Boolean).join(' ');
+    return '<a class="tf-topico" href="#forum-' + esc(t.id) +
+      '" data-busca-texto="' + esc(buscavel) + '">' +
       avatarHTML(t.autor, t.autorFoto) +
       '<span class="tf-topico-miolo"><b>' + esc(t.titulo) + '</b>' +
       '<small class="cinza">' +
@@ -835,6 +872,9 @@
       'Dúvida numa questão, bizu de prova, papo com quem estuda pro ' +
       'mesmo concurso. Respeito sempre — quem ajuda, sobe junto.') +
       '<section class="faixa"><div class="pilha" style="gap:18px">' +
+      // campo de categoria colado nos chips que ele filtra (wrapper
+      // evita somar o gap da pilha com a margem do próprio campo)
+      '<div>' + buscaCategoriasHTML() +
       '<div class="linha entre">' + chipsHTML() +
       '<div class="linha">' +
       (admin() ? '<button class="mini" data-tf="denuncias" aria-pressed="' +
@@ -842,7 +882,7 @@
         (forum.denunciasAberto ? 'Fechar denúncias' : 'Ver denúncias') +
         '</button>' : '') +
       '<button class="sol" data-tf="novo-topico" aria-expanded="' +
-      forum.novoAberto + '">+ Novo tópico</button></div></div>' +
+      forum.novoAberto + '">+ Novo tópico</button></div></div></div>' +
       novoTopicoHTML() + denunciasHTML();
     if (forum.carregando) {
       html += '<div class="vazio" role="status">' +
@@ -857,8 +897,16 @@
         'ou como você está se preparando.</p>' +
         '<button class="sol" data-tf="novo-topico">Abrir o primeiro tópico</button></div>';
     } else {
-      html += '<div class="tf-topicos">' +
-        forum.topicos.map(topicoLinhaHTML).join('') + '</div>';
+      // busca só com lista na tela (carregando/erro/vazio não têm o
+      // que filtrar), colada na lista que ela filtra
+      html += '<div>' + buscaListaHTML({
+        alvo: '#tf-forum-topicos',
+        rotulo: 'Pesquisar tópico',
+        placeholder: 'Título, autor ou categoria',
+        singular: 'tópico', plural: 'tópicos',
+        item: '.tf-topico',
+      }) + '<div class="tf-topicos" id="tf-forum-topicos">' +
+        forum.topicos.map(topicoLinhaHTML).join('') + '</div></div>';
     }
     return html + '</div></section>';
   }
