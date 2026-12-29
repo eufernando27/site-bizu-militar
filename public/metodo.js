@@ -537,16 +537,40 @@
   }
   function destinoAula(ctx, materia, assunto) {
     var aulas = (ctx && ctx.S && Array.isArray(ctx.S.aulas)) ? ctx.S.aulas : [];
+    // Matéria do tópico pode vir curta ("Geografia") e a aula cadastrada
+    // longa ("Geografia do Brasil"), ou o contrário: casa por inclusão.
+    var sm = slugMetodo(materia);
     var daMateria = aulas.filter(function (a) {
-      return slugMetodo(a.materia) === slugMetodo(materia);
+      var sa = slugMetodo(a.materia);
+      return sa === sm || (sm && (sa.indexOf(sm) === 0 || sm.indexOf(sa) === 0));
     });
+    // Assunto exato primeiro; depois assunto parecido (um contém o outro
+    // ou compartilham palavra forte: "Regiões" ~ "Regiões do Brasil",
+    // "Clima" ~ "Climas do Brasil", "Economia regional" ~ "Economia").
+    var palavras = function (t) {
+      return slugMetodo(t).split('-').filter(function (p) { return p.length > 3; });
+    };
+    var pa = palavras(assunto);
+    var parecidas = assunto ? daMateria.filter(function (a) {
+      var sa = slugMetodo(a.assunto), st = slugMetodo(assunto);
+      if (!sa || sa === st) return false;
+      if (sa.indexOf(st) >= 0 || st.indexOf(sa) >= 0) return true;
+      return palavras(a.assunto).some(function (p) { return pa.indexOf(p) >= 0; });
+    }) : [];
     var exatas = assunto ? daMateria.filter(function (a) {
       return slugMetodo(a.assunto) === slugMetodo(assunto);
     }) : [];
+    var ehVideo = function (a) {
+      return a.tipo === 'video' && /(?:youtube|youtu\.be)/i.test(a.url || '');
+    };
+    // Vídeo do YouTube do tópico manda: só cai em material (lei/PDF) se
+    // não existir vídeo nenhum da matéria; lista só sem aula nenhuma.
     var pools = [
-      { lista: exatas.filter(function (a) { return a.tipo === 'video'; }), exata: true },
+      { lista: exatas.filter(ehVideo), exata: true },
+      { lista: parecidas.filter(ehVideo), exata: true },
+      { lista: daMateria.filter(ehVideo), exata: false },
       { lista: exatas, exata: true },
-      { lista: daMateria.filter(function (a) { return a.tipo === 'video'; }), exata: false },
+      { lista: parecidas, exata: true },
       { lista: daMateria, exata: false }
     ];
     for (var i = 0; i < pools.length; i++) {
