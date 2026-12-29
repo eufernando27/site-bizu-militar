@@ -201,10 +201,160 @@
         return assuntoLinhaHTML(b.materia, t);
       }).join('') + '</div></div>';
   }
-  function listaHTML(itens, classe) {
+
+  /* Leitura da apostila (TDAH): texto corrido embolado trava a mente.
+     Renderiza o MESMO conteúdo quebrado: parágrafos curtos, enumeração
+     (a; b; c) virando lista, termo importante grifado e em negrito,
+     exemplo destacado. Nada de conteúdo novo nem perdido. */
+  var AP_PARA = { para:1, pelo:1, pela:1, como:1, mais:1, entre:1,
+    sobre:1, quando:1, porque:1, tambem:1, 'também':1, ainda:1,
+    outro:1, outra:1, outros:1, outras:1, cada:1, esse:1, essa:1,
+    isso:1, este:1, esta:1, seu:1, sua:1, seus:1, suas:1, dos:1,
+    das:1, uma:1, uns:1, que:1, com:1, sem:1, por:1, aos:1 };
+  function apTermos(tituloSecao, tituloTopico) {
+    var vistos = {}, termos = [];
+    [tituloSecao, tituloTopico].forEach(function (t) {
+      String(t || '').toLowerCase().split(/[^a-zà-ÿ0-9]+/).forEach(function (w) {
+        if (w.length >= 5 && !AP_PARA[w] && !vistos[w]) {
+          vistos[w] = 1; termos.push(w);
+        }
+      });
+    });
+    return termos.slice(0, 6);
+  }
+  function apGrifo(texto, termos) {
+    var guardados = [];
+    function guarda(html) {
+      guardados.push(html);
+      return '\u0001' + (guardados.length - 1) + '\u0002';
+    }
+    var t = esc(texto);
+    // «exemplo citado» e "termo" viram grifo
+    t = t.replace(/«([^»]{1,60})»/g, function (m, g) {
+      return guarda('<mark class="tf-grifo">' + g + '</mark>');
+    });
+    // referência legal: art. 37, § 1º, Lei 13.869/2019, CF/88, Súmula 611
+    t = t.replace(/\b(art\.\s*\d+[ºo]?(?:\s*,\s*§\s*\d+[ºo]?)?|§\s*\d+[ºo]?|Lei(?:\s+Complementar)?\s+(?:n[ºo]\s*)?[\d.]+\/\d{2,4}|Decreto-Lei\s+(?:n[ºo]\s*)?[\d.]+\/\d{2,4}|Súmula\s+\d+|CF\/88|CRFB\/88)/g,
+      function (m) { return guarda('<b class="tf-ref">' + m + '</b>'); });
+    // siglas (LIMPE, ECA, CPM...) em negrito
+    t = t.replace(/\b([A-ZÀ-Ú]{2,}(?:\/[A-ZÀ-Ú0-9]{1,})+|[A-ZÀ-Ú]{3,})\b/g, function (m) {
+      return guarda('<b>' + m + '</b>');
+    });
+    // número que decide questão: prazo, percentual, idade, pena
+    t = t.replace(/\b(\d+(?:[.,]\d+)?\s*(?:%|anos?|meses|dias?|horas?|questões|alternativas?))\b/g,
+      function (m) { return guarda('<b>' + m + '</b>'); });
+    // termos do título da seção/assunto: grifa a 1ª vez que aparecem
+    (termos || []).forEach(function (termo) {
+      var re = new RegExp('\\b(' + termo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') +
+        '[a-zà-ÿ]*)\\b', 'i');
+      t = t.replace(re, function (m) {
+        return guarda('<mark class="tf-grifo">' + m + '</mark>');
+      });
+    });
+    // definição no começo da frase: "Morfologia é..." / "Hardware é..."
+    t = t.replace(/^([A-ZÀ-Ú][^,.:;\u0001\u0002]{2,42}?)(\s+(?:é|são|significa|consiste em)\s)/,
+      function (m, lead, resto) {
+        if (lead.split(/\s+/).length > 5) return m;
+        return guarda('<b>' + lead + '</b>') + resto;
+      });
+    return t.replace(/\u0001(\d+)\u0002/g, function (m, i) {
+      return guardados[Number(i)];
+    });
+  }
+  function apFrases(texto) {
+    var t = String(texto || '').replace(/\s+/g, ' ').trim()
+      .replace(/\b(art|nº|dr|dra|sr|sra|etc|ex|pág|fls)\./gi, '$1\u0003');
+    var partes = t.split(/(?<=[.!?])\s+(?=[A-ZÀ-Ú0-9«])/);
+    return partes.map(function (f) {
+      return f.replace(/\u0003/g, '.').trim();
+    }).filter(Boolean);
+  }
+  function apItemLista(item, termos) {
+    var limpo = item.trim().replace(/[.;]+$/, '');
+    var virgula = limpo.indexOf(',');
+    if (virgula > 2 && limpo.slice(0, virgula).split(/\s+/).length <= 6) {
+      var lead = limpo.slice(0, virgula);
+      var resto = limpo.slice(virgula + 1).trim();
+      resto = resto.replace(/\bcomo\s+([^,.;]{1,40})$/i, function (m, ex) {
+        return 'como <span class="tf-exemplo-inline">' + esc(ex) + '</span>';
+      });
+      var restoHTML = resto.indexOf('tf-exemplo-inline') >= 0
+        ? resto.split(/(<span class="tf-exemplo-inline">[^<]*<\/span>)/)
+            .map(function (parte) {
+              return parte.indexOf('<span') === 0 ? parte
+                : apGrifo(parte, termos);
+            }).join('')
+        : apGrifo(resto, termos);
+      return '<li><mark class="tf-grifo"><b>' + esc(lead) + '</b></mark>' +
+        (restoHTML ? ' — ' + restoHTML : '') + '</li>';
+    }
+    return '<li>' + apGrifo(limpo, termos) + '</li>';
+  }
+  // texto corrido -> parágrafos curtos + listas de enumeração
+  function textoRicoHTML(texto, termos) {
+    var frases = apFrases(texto);
+    var blocos = [], pendente = [];
+    function fechaPendente() {
+      if (pendente.length) {
+        blocos.push('<p>' + pendente.map(function (f) {
+          return apGrifo(f, termos);
+        }).join(' ') + '</p>');
+        pendente = [];
+      }
+    }
+    frases.forEach(function (frase) {
+      var semis = frase.split(';');
+      if (semis.length >= 3) {
+        fechaPendente();
+        var primeiro = semis[0];
+        var doisPontos = primeiro.indexOf(': ');
+        var itens = semis.slice();
+        if (doisPontos > 0) {
+          blocos.push('<p>' + apGrifo(primeiro.slice(0, doisPontos + 1),
+            termos) + '</p>');
+          itens[0] = primeiro.slice(doisPontos + 2);
+        }
+        blocos.push('<ul class="tf-ap-enum">' + itens.map(function (i) {
+          return apItemLista(i, termos);
+        }).join('') + '</ul>');
+        return;
+      }
+      var dp = frase.indexOf(': ');
+      if (dp > 10) {
+        var resto = frase.slice(dp + 2).replace(/\.$/, '');
+        var itens2 = resto.split(/,\s+/);
+        if (itens2.length >= 3 &&
+            itens2.every(function (i) { return i.length <= 70; }) &&
+            resto.length <= 220) {
+          fechaPendente();
+          blocos.push('<p>' + apGrifo(frase.slice(0, dp + 1), termos) +
+            '</p><ul class="tf-ap-enum">' + itens2.map(function (i) {
+              return apItemLista(i.replace(/^e\s+/, ''), termos);
+            }).join('') + '</ul>');
+          return;
+        }
+      }
+      if (pendente.length &&
+          pendente.join(' ').length + frase.length > 260) fechaPendente();
+      pendente.push(frase);
+      if (frase.length > 170) fechaPendente();
+    });
+    fechaPendente();
+    return '<div class="tf-ap-texto">' + blocos.join('') + '</div>';
+  }
+  function itemRicoHTML(item, termos) {
+    var t = String(item || '');
+    var dp = t.indexOf(': ');
+    if (dp > 2 && dp < 60) {
+      return '<b>' + esc(t.slice(0, dp)) + ':</b> ' +
+        apGrifo(t.slice(dp + 2), termos);
+    }
+    return apGrifo(t, termos);
+  }
+  function listaHTML(itens, classe, termos) {
     if (!itens || !itens.length) return '';
     return '<ul class="' + classe + '">' + itens.map(function (i) {
-      return '<li>' + esc(i) + '</li>';
+      return '<li>' + itemRicoHTML(i, termos) + '</li>';
     }).join('') + '</ul>';
   }
   function apostilaTopicoHTML(materia, t) {
@@ -220,34 +370,40 @@
         'Enquanto isso, resolva as questões e veja as aulas da matéria.</p>' +
         aulasHTML(t) + '</article>';
     }
+    var termosTopico = apTermos(t.titulo, '');
     return '<article class="tf-apostila">' + cabecaTopico +
       '<div class="tf-cards">' +
-      '<section class="tf-card tf-card-obj"><h5>Você vai dominar</h5>' +
-      listaHTML(a.objetivos, 'tf-ap-lista') + '</section>' +
+      '<section class="tf-card tf-card-obj"><h5>🎯 Você vai dominar</h5>' +
+      listaHTML(a.objetivos, 'tf-ap-lista tf-ap-check', termosTopico) +
+      '</section>' +
       (a.teoria || []).map(function (sec) {
-        return '<section class="tf-card"><h5>' + esc(sec.titulo) +
-          '</h5><p>' + esc(sec.texto) + '</p></section>';
+        return '<section class="tf-card tf-card-teoria"><h5>' +
+          esc(sec.titulo) + '</h5>' +
+          textoRicoHTML(sec.texto, apTermos(sec.titulo, t.titulo)) +
+          '</section>';
       }).join('') +
       (a.exemplos && a.exemplos.length
-        ? '<section class="tf-card tf-card-ex"><h5>Exemplos resolvidos</h5>' +
+        ? '<section class="tf-card tf-card-ex"><h5>✏️ Exemplos resolvidos</h5>' +
           a.exemplos.map(function (e) {
-            return '<p><b>' + esc(e.exemplo) + '</b><br>' +
-              esc(e.explicacao) + '</p>';
+            return '<div class="tf-exemplo-item">' +
+              '<p class="tf-exemplo-frase">' + esc(e.exemplo) + '</p>' +
+              textoRicoHTML(e.explicacao, termosTopico) + '</div>';
           }).join('') + '</section>' : '') +
-      '<section class="tf-card tf-card-bizu"><h5>Bizus da banca</h5>' +
-      listaHTML(a.bizus, 'tf-ap-lista') + '</section>' +
-      '<section class="tf-card tf-card-peg"><h5>Pegadinhas</h5>' +
-      listaHTML(a.pegadinhas, 'tf-ap-lista') + '</section>' +
+      '<section class="tf-card tf-card-bizu"><h5>💡 Bizus da banca</h5>' +
+      listaHTML(a.bizus, 'tf-ap-lista', termosTopico) + '</section>' +
+      '<section class="tf-card tf-card-peg"><h5>⚠️ Pegadinhas</h5>' +
+      listaHTML(a.pegadinhas, 'tf-ap-lista', termosTopico) + '</section>' +
       (a.aprofundamento
-        ? '<section class="tf-card"><h5>Aprofundamento</h5><p>' +
-          esc(a.aprofundamento) + '</p></section>' : '') +
+        ? '<section class="tf-card tf-card-teoria"><h5>Aprofundamento</h5>' +
+          textoRicoHTML(a.aprofundamento, termosTopico) + '</section>' : '') +
       (a.miniTeste && a.miniTeste.length
-        ? '<section class="tf-card tf-card-teste"><h5>Mini-teste</h5>' +
+        ? '<section class="tf-card tf-card-teste"><h5>🧠 Mini-teste</h5>' +
           a.miniTeste.map(function (q, i) {
             return '<details class="tf-mini"><summary>' + (i + 1) + '. ' +
-              esc(q.pergunta) + '</summary><p><b>Resposta:</b> ' +
-              esc(q.resposta) + '</p><p class="cinza">' +
-              esc(q.explicacao) + '</p></details>';
+              esc(q.pergunta) + '</summary>' +
+              '<p class="tf-mini-resposta"><b>Resposta:</b> ' +
+              apGrifo(q.resposta, termosTopico) + '</p>' +
+              textoRicoHTML(q.explicacao, termosTopico) + '</details>';
           }).join('') + '</section>' : '') +
       '</div>' + aulasHTML(t) + '</article>';
   }
@@ -1130,6 +1286,7 @@
     _teste: {
       vitrineTrilhaHTML: vitrineTrilhaHTML,
       apostilaDiaHTML: apostilaDiaHTML,
+      textoRicoHTML: textoRicoHTML,
       trilhaHTML: trilhaHTML,
       vitrineForumHTML: vitrineForumHTML,
       forumListaHTML: forumListaHTML,
