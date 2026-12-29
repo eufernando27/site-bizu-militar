@@ -526,7 +526,50 @@
   function botaoTreinar(ctx, materia, assunto, rotulo) {
     var esc = escDe(ctx);
     return '<button type="button" class="mini" data-c="treinar" data-m="' + esc(materia) + '"'
-      + (assunto ? ' data-s="' + esc(assunto) + '"' : '') + '>' + esc(rotulo || 'Treinar') + '</button>';
+      + (assunto ? ' data-s="' + esc(assunto) + '"' : '') + '>' + esc(rotulo || 'Questões') + '</button>';
+  }
+  // Destino do botão de aula: aula exata do assunto (vídeo primeiro),
+  // senão vídeo/material da matéria, senão a lista de aulas da matéria
+  // no bloco Aulas (#aulas-<materia>). Nunca inventa link de aula.
+  function slugMetodo(t) {
+    return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  }
+  function destinoAula(ctx, materia, assunto) {
+    var aulas = (ctx && ctx.S && Array.isArray(ctx.S.aulas)) ? ctx.S.aulas : [];
+    var daMateria = aulas.filter(function (a) {
+      return slugMetodo(a.materia) === slugMetodo(materia);
+    });
+    var exatas = assunto ? daMateria.filter(function (a) {
+      return slugMetodo(a.assunto) === slugMetodo(assunto);
+    }) : [];
+    var pools = [
+      { lista: exatas.filter(function (a) { return a.tipo === 'video'; }), exata: true },
+      { lista: exatas, exata: true },
+      { lista: daMateria.filter(function (a) { return a.tipo === 'video'; }), exata: false },
+      { lista: daMateria, exata: false }
+    ];
+    for (var i = 0; i < pools.length; i++) {
+      if (!pools[i].lista.length) continue;
+      var escolhida = pools[i].lista.filter(function (a) { return !a.bloqueada; })[0]
+        || pools[i].lista[0];
+      var video = escolhida.tipo === 'video';
+      if (escolhida.bloqueada && !temProCtx(ctx)) {
+        return { href: '#planos', rotulo: '🔒 ' + (video ? 'Aula em vídeo' : 'Material') + ' (Pro)' };
+      }
+      return {
+        href: '#aula-' + escolhida.id,
+        rotulo: video
+          ? (pools[i].exata ? '▶ Ver aula em vídeo' : '▶ Ver aula da matéria')
+          : (pools[i].exata ? 'Ver material da aula' : 'Ver material da matéria')
+      };
+    }
+    return { href: '#aulas-' + slugMetodo(materia), rotulo: 'Ver aulas da matéria' };
+  }
+  function botaoAula(ctx, materia, assunto) {
+    var esc = escDe(ctx);
+    var d = destinoAula(ctx, materia, assunto === 'Sem assunto' ? '' : assunto);
+    return '<a class="bt mini" href="' + esc(d.href) + '">' + esc(d.rotulo) + '</a>';
   }
 
   function secaoPainelHTML(resumo, ctx) {
@@ -574,7 +617,8 @@
             : 'Seus menores acertos, do pior pro melhor.') + '</p>'
           + fracos.map(function (t) {
             return linhaProgresso(t, ctx, t.assunto || t.materia, t.assunto ? t.materia : '',
-              botaoTreinar(ctx, t.materia, t.assunto, 'Treinar tópico'));
+              botaoTreinar(ctx, t.materia, t.assunto, 'Questões do tópico')
+              + botaoAula(ctx, t.materia, t.assunto));
           }).join('') + '</div>';
       }
       var grupos = agruparTopicos(prog.topicos);
@@ -587,7 +631,8 @@
           + g.topicos.map(function (t) {
             return linhaProgresso(t, ctx, t.assunto || 'Sem assunto',
               t.questoesBanco ? 'banco: ' + n1(t.questoesBanco, 'questão', 'questões') : '',
-              botaoTreinar(ctx, t.materia, t.assunto));
+              botaoTreinar(ctx, t.materia, t.assunto, 'Questões')
+              + botaoAula(ctx, t.materia, t.assunto));
           }).join('');
       }).join('') + '</div>';
     } else {
@@ -673,7 +718,8 @@
                 + 'Revisar erradas (' + a.vencidas + ')</button>'
               : '')
             + botaoTreinar(ctx, m.materia, a.assunto === 'Sem assunto' ? '' : a.assunto,
-                'Treinar esse tópico')
+                'Questões do tópico')
+            + botaoAula(ctx, m.materia, a.assunto)
             + '</div></div>';
         }).join('')
         + '</div>';
@@ -1886,6 +1932,8 @@
     _contarPalavras: contarPalavras,
     _montarHTML: montarHTML,
     _provaHTML: provaHTML,
+    _destinoAula: destinoAula,
+    _botaoAula: botaoAula,
   };
   if (typeof window !== 'undefined') window.BizuMetodo = BizuMetodo;
   if (typeof module !== 'undefined' && module.exports) module.exports = BizuMetodo;
