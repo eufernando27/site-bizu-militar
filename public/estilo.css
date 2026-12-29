@@ -1090,3 +1090,10 @@ code{background:var(--fundo);padding:3px 8px;border-radius:6px;overflow-wrap:any
 .explicacao-prof p{margin:0 0 10px;overflow-wrap:anywhere}
 .explicacao-prof .gab-destaque{background:#fff7cc;border:1.5px solid #e6c200;border-radius:10px;padding:10px 14px}
 .explicacao-prof .fmt-lista{margin:0 0 10px}
+/* Notícia formatada: foto no meio do texto + controles no painel */
+.artigo-texto{display:grid;gap:14px}
+.artigo-texto p{margin:0}
+.artigo-foto{margin:6px 0;display:grid;gap:8px}
+.artigo-foto img{width:100%;border-radius:16px;max-height:520px;object-fit:cover}
+.artigo-foto figcaption{color:var(--cinza,#666);font-size:14px;text-align:center}
+.foto-texto{display:grid;gap:8px;border:1.5px dashed var(--linha);border-radius:12px;padding:12px;margin-top:10px}
