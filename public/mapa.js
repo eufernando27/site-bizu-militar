@@ -49,9 +49,11 @@
   // cor de cada galho do mapa mental (ramo + sub-ramos herdam)
   var RAMOS = {
     roxo: '#7c3aed', azul: '#2563eb', teal: '#0d9488', verde: '#65a30d',
-    amarelo: '#d9a400', laranja: '#ea580c', vermelho: '#dc2626', rosa: '#db2777'
+    amarelo: '#d9a400', laranja: '#ea580c', vermelho: '#dc2626', rosa: '#db2777',
+    preto: '#1c1a14'
   };
-  var ORDEM_RAMOS = Object.keys(RAMOS);
+  var ORDEM_RAMOS = ['roxo', 'azul', 'teal', 'verde', 'amarelo', 'laranja',
+                     'vermelho', 'rosa'];
   var FORMAS = { arredondado: 'Arredondado', retangulo: 'Retângulo',
     circulo: 'Círculo', triangulo: 'Triângulo', seta: 'Seta', balao: 'Balão' };
   var STICKERS = ['💀','🎯','📚','✏️','⚖️','🏃','🔥','⭐','✅','❌','⏰','🧠',
@@ -358,6 +360,7 @@
       var a = porId[st.de], b = porId[st.para];
       if (!a || !b) return;
       var corGalho = RAMOS[(infoPdf[b.id] || {}).cor] || RAMOS.amarelo;
+      if (st.corPropria && RAMOS[st.cor]) corGalho = RAMOS[st.cor];
       var prof = (infoPdf[b.id] || {}).prof || 1;
       s.push('<path d="' + caminhoSeta(a, b) + '" fill="none" stroke="' +
              corGalho + '" stroke-width="' + (prof <= 1 ? 5 : 3) +
@@ -801,9 +804,7 @@
         var a = porId[st.de], b = porId[st.para];
         if (!a || !b) return '';
         var cor = RAMOS[(info[b.id] || {}).cor] || RAMOS.amarelo;
-        if (st.cor && CORES_LINHA[st.cor] && tipoNo(b) === 'forma') {
-          cor = CORES_LINHA[st.cor][0];
-        }
+        if (st.corPropria && RAMOS[st.cor]) cor = RAMOS[st.cor];
         var prof = (info[b.id] || {}).prof || 1;
         var d = caminhoSeta(a, b);
         var sel = E.selSeta === st.id;
@@ -884,7 +885,11 @@
         '<div><span class="peq" style="font-weight:650">Cor do cabo</span>' +
         '<div class="linha" style="margin-top:6px">' +
         Object.keys(CORES_LINHA).map(function (k) {
-          return '<button class="mapa-cor' + ((st.cor || 'amarelo') === k ? ' sel' : '') +
+          var destino = E.dados.nos.find(function (x) { return x.id === st.para; });
+          var atual = st.corPropria ? st.cor
+            : (destino && tipoNo(destino) === 'ramo'
+               ? (galhos(E.dados)[destino.id] || {}).cor : st.cor);
+          return '<button class="mapa-cor' + (atual === k ? ' sel' : '') +
             '" data-mapa="corLinha" data-id="' + k + '" aria-label="Cabo ' + k +
             '" style="background:radial-gradient(circle at 35% 35%,#fff,' +
             CORES_LINHA[k][1] + ' 55%,' + CORES_LINHA[k][0] + ')"></button>';
@@ -1415,8 +1420,19 @@
     caixaLigada: function () { acoes.novoRamo(); },
     corLinha: function (b) {
       var st = E.dados.setas.find(function (x) { return x.id === E.selSeta; });
-      if (!st || (st.cor || 'amarelo') === b.dataset.id) return;
-      registrar(); st.cor = b.dataset.id; pintar(); agendarSalvar();
+      if (!st || !RAMOS[b.dataset.id]) return;
+      var destino = E.dados.nos.find(function (x) { return x.id === st.para; });
+      var atual = st.corPropria ? st.cor
+        : (destino && tipoNo(destino) === 'ramo'
+           ? (galhos(E.dados)[destino.id] || {}).cor : st.cor);
+      if (atual === b.dataset.id && st.corPropria) return;
+      registrar();
+      st.cor = b.dataset.id; st.corPropria = true;
+      if (destino && tipoNo(destino) === 'ramo') {
+        // galho inteiro troca junto: ramo + sub-ramos herdam
+        destino.corRamo = b.dataset.id; destino.corRamoPropria = true;
+      }
+      pintar(); agendarSalvar();
     },
     excluirSeta: function () {
       if (!E.selSeta) return;
