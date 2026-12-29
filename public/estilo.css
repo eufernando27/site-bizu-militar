@@ -856,9 +856,10 @@ code{background:var(--fundo);padding:3px 8px;border-radius:6px;overflow-wrap:any
 }
 
 /* Simulados em duas abas + prova completa com redação (28/12/2026) */
-.sb-abas{display:flex;gap:8px;flex-wrap:wrap}
-.sb-abas button{flex:1 1 200px;min-height:52px;font-size:16px;font-weight:800;border:1.5px solid var(--linha);border-radius:12px;background:var(--papel);color:var(--cinza)}
-.sb-abas [aria-selected=true]{background:var(--tinta);border-color:var(--tinta);color:var(--amarelo)}
+/* mesmo segmentado Dias | Edital da Trilha: lado a lado sempre, celular incluído */
+.sb-abas{display:grid;grid-template-columns:1fr 1fr;background:var(--fundo);border-radius:14px;padding:5px;gap:4px}
+.sb-abas button{border:0;background:none;min-height:48px;font-size:15px;padding:10px 8px;border-radius:10px}
+.sb-abas [aria-selected=true]{background:var(--amarelo);color:var(--tinta)}
 .sb-sub{margin:22px 0 4px;font-size:19px}
 .sb-concursos{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr));gap:12px;margin-top:12px}
 .sb-concurso{border:1.5px solid var(--linha);border-radius:12px;padding:14px;display:grid;gap:4px;align-content:start;background:var(--papel)}
