@@ -16,6 +16,7 @@ const garantirCpf = motivo => window.BizuCpf
   ? window.BizuCpf.garantir({ api, eu: S?.eu, motivo })
   : Promise.resolve(true);
 let F = {}, ids = [], pos = 0, Q = null, pediu = false;  // filtros e questão aberta
+let pularFeitas = true, feitasPos = new Set(), avisoPulo = '';  // abrir na 1ª não respondida (servidor manda primeiraNova/feitas)
 let CAV = null;  // pedido em montagem no Assistente Caveira
 let tipoAula = '', buscaAula = '', abaEdital = 'abertos', grupoEdital = '', buscaEdital = '', abaAdmin = 'visao', ADM = null, editando = null, PV = {}, periodo = 'mensal', mostrarRecentesVisitas = 10;
 const avisar = m => { const a = $('#aviso'); a.textContent = m; clearTimeout(avisar.t); avisar.t = setTimeout(() => a.textContent = '', 3800); };
@@ -299,10 +300,27 @@ const telas = {
   },
 
   async questoes() {
-    const car = K.carreiras.find(c => c.id === F.carreira), { carreira, simuladoIds, nomeCaderno, avisoSimulado, voltar, ...f } = F; ids = simuladoIds?.length ? simuladoIds : (await api('questoes', { filtros: { ...f, materias: car?.materias } })).ids; pos = Math.min(pos, Math.max(0, ids.length - 1));
+    const car = K.carreiras.find(c => c.id === F.carreira), { carreira, simuladoIds, nomeCaderno, avisoSimulado, voltar, ...f } = F;
+    const lista = simuladoIds?.length ? { ids: simuladoIds } : await api('questoes', { filtros: { ...f, materias: car?.materias } });
+    ids = lista.ids; feitasPos = new Set(lista.feitas || []); avisoPulo = '';
+    // Abrir direto na primeira ainda não respondida (qualquer filtro/matéria/
+    // assunto/curso/caderno). As feitas continuam atrás, no botão anterior,
+    // travadas com a primeira tentativa. Quem pediu uma questão específica
+    // (favorita, número, simulado do Caveira) chega nela: pularFeitas=false.
+    if (pularFeitas && S.eu && ids.length && !simuladoIds?.length) {
+      if (lista.primeiraNova != null) {
+        if (lista.primeiraNova > 0) avisoPulo = `Você já resolveu ${n1(lista.primeiraNova, 'questão', 'questões')} desta lista — começamos na primeira nova. Volte com ‹ pra rever as feitas, ou treine as que errou na <a href="#revisao">revisão de erradas</a>.`;
+        pos = lista.primeiraNova;
+      } else if (!['erradas', 'certas', 'marcadas'].includes(F.situacao)) {
+        pos = 0;
+        avisoPulo = `Você já resolveu todas as ${n1(ids.length, 'questão', 'questões')} desta lista. 💀 Pra continuar evoluindo, refaça as que errou na <a href="#revisao">revisão de erradas</a> ou mude o filtro.`;
+      }
+    }
+    pularFeitas = false;
+    pos = Math.min(pos, Math.max(0, ids.length - 1));
     const m = S.materias[F.materia], ativos = Object.entries(F).filter(([k, v]) => v && !['voltar', 'nomeCaderno', 'avisoSimulado'].includes(k)).length;
     setTimeout(abrirQuestao);
-    return `<section class="faixa estudo">${voltar ? `<div class="voltar-linha"><a class="bt voltar-questoes" href="${esc(voltar.href)}">${ic('antes', 18)}${esc(voltar.rotulo)}</a></div>` : ''}<div class="titulo cabeca"><h1>${F.caderno || F.simuladoIds ? esc(F.nomeCaderno || 'Caderno') : 'Questões'}</h1><div class="linha">${F.caderno ? `<a class="bt" href="#caderno-${esc(F.caderno)}">Ver desempenho</a>` : `<a class="bt sol" href="#assistente"><img src="img/logo-128.png" alt="" width="22" height="22">Assistente Caveira</a><a class="bt" href="#bancas">Bancas anteriores</a>`}</div></div>${F.avisoSimulado ? `<div class="aviso-plano cav-aviso">${ic('relogio')}<span>${esc(F.avisoSimulado)} <a href="#simulados">Abrir Meus simulados</a></span></div>` : ''}${F.caderno ? `<aside class="filtros"><form data-f="filtrar"><label>Mostrar<select id="cad-situacao" data-m="situacaoCaderno">${opcoes([['novas', 'Por fazer'], ['erradas', 'Que errei'], ['certas', 'Que acertei']], F.situacao, 'Todas')}</select></label></form><button class="liso" data-c="limparFiltros">Sair do caderno</button></aside>` : ''}<details class="filtros" ${F.caderno ? 'hidden' : ''} ${innerWidth > 860 ? 'open' : ''}><summary>${ic('filtro')}Filtros${ativos ? ` (${ativos})` : ''}</summary>
+    return `<section class="faixa estudo">${voltar ? `<div class="voltar-linha"><a class="bt voltar-questoes" href="${esc(voltar.href)}">${ic('antes', 18)}${esc(voltar.rotulo)}</a></div>` : ''}<div class="titulo cabeca"><h1>${F.caderno || F.simuladoIds ? esc(F.nomeCaderno || 'Caderno') : 'Questões'}</h1><div class="linha">${F.caderno ? `<a class="bt" href="#caderno-${esc(F.caderno)}">Ver desempenho</a>` : `<a class="bt sol" href="#assistente"><img src="img/logo-128.png" alt="" width="22" height="22">Assistente Caveira</a><a class="bt" href="#bancas">Bancas anteriores</a><a class="bt" href="#revisao">Revisão de erradas</a>`}</div></div>${F.avisoSimulado ? `<div class="aviso-plano cav-aviso">${ic('relogio')}<span>${esc(F.avisoSimulado)} <a href="#simulados">Abrir Meus simulados</a></span></div>` : ''}${F.caderno ? `<aside class="filtros"><form data-f="filtrar"><label>Mostrar<select id="cad-situacao" data-m="situacaoCaderno">${opcoes([['novas', 'Por fazer'], ['erradas', 'Que errei'], ['certas', 'Que acertei']], F.situacao, 'Todas')}</select></label></form><button class="liso" data-c="limparFiltros">Sair do caderno</button></aside>` : ''}<details class="filtros" ${F.caderno ? 'hidden' : ''} ${innerWidth > 860 ? 'open' : ''}><summary>${ic('filtro')}Filtros${ativos ? ` (${ativos})` : ''}</summary>
       <form data-f="filtrar" id="filtros">
       <label>Buscar<input id="f-busca" name="busca" type="search" value="${esc(F.busca)}" placeholder="Palavra ou número"></label>
       <label>Carreira<select id="f-carreira" name="carreira">${opcoes(K.carreiras.map(c => [c.id, c.nome]), F.carreira, 'Todas')}</select></label>
@@ -313,7 +331,7 @@ const telas = {
       ${S.eu ? `<label>Situação<select id="f-situacao" name="situacao">${opcoes([['novas', 'Não resolvidas'], ['erradas', 'Que errei'], ['certas', 'Que acertei'], ['marcadas', 'Favoritas']], F.situacao, 'Todas')}</select></label>` : ''}
       ${ativos ? '<button type="button" class="liso" data-c="limparFiltros">Limpar filtros</button>' : ''}</form>
       <button class="mini" style="width:100%;margin-top:12px" data-c="novoCaderno">${ic('lista', 18)}Criar caderno com estes filtros</button></details>
-      <div id="palco">${ids.length ? '<p>Carregando questão…</p>' : '<div class="vazio"><h3>Nenhuma questão com esses filtros</h3><p class="cinza">Tire um dos filtros para ver mais.</p><button data-c="limparFiltros">Limpar filtros</button></div>'}</div></section>`;
+      ${avisoPulo ? `<div class="aviso-plano">${ic('certo')}<span>${avisoPulo}</span></div>` : ''}<div id="palco">${ids.length ? '<p>Carregando questão…</p>' : '<div class="vazio"><h3>Nenhuma questão com esses filtros</h3><p class="cinza">Tire um dos filtros para ver mais.</p><button data-c="limparFiltros">Limpar filtros</button></div>'}</div></section>`;
   },
 
   // Bancas anteriores (bancas-anteriores.js): questões reais de provas já
@@ -733,7 +751,10 @@ async function abrirQuestao() {
     } } catch (e) { return avisar(e.message); }
   $('#palco').innerHTML = `<div class="navq"><button data-c="anterior" aria-label="Questão anterior" ${pos ? '' : 'disabled'}>${ic('antes')}</button><span><b>${pos + 1}</b> de ${ids.length}</span><div class="linha">${S.eu ? `<button class="liso" data-c="marcar" aria-pressed="${Q.marcada}" aria-label="Favoritar questão">${ic('marca', 22, Q.marcada)}<span class="so-largo">Favoritar</span></button>` : ''}${pos < ids.length - 1 ? `<button class="forte" data-c="proxima">Próxima${ic('depois')}</button>` : F.caderno ? `<a class="bt sol" href="#caderno-${esc(F.caderno)}">Ver desempenho</a>` : `<a class="bt sol" href="#painel">Ver desempenho</a>`}</div></div><div class="caixa">${questaoHTML(Q)}</div>`;
 }
-const passo = d => { const p = pos + d; if (p < 0 || p >= ids.length) return; pos = p; abrirQuestao(); scrollTo({ top: 0 }); };
+const passo = d => { let p = pos + d; if (p < 0 || p >= ids.length) return;
+  if (d > 0 && !F.simuladoIds && !['erradas', 'certas', 'marcadas'].includes(F.situacao))
+    while (p < ids.length - 1 && feitasPos.has(p)) p++;
+  pos = p; abrirQuestao(); scrollTo({ top: 0 }); };
 // De onde o aluno entrou nas questões: o botão de voltar aponta pra tela
 // anterior (trilha do curso, matéria, caderno...). Resposta dada já fica
 // salva no servidor ao responder, então voltar não perde nada.
@@ -743,7 +764,7 @@ const origemQuestoes = () => {
   const rotulos = { concurso: 'Voltar para as matérias', aulas: h.includes('-') ? 'Voltar para os assuntos' : 'Voltar para as matérias', aula: 'Voltar para a aula', carreira: 'Voltar para a carreira', editais: 'Voltar para os editais', bancas: 'Voltar para bancas anteriores', provas: 'Voltar para bancas anteriores', caderno: 'Voltar para o caderno', cadernos: 'Voltar para meus cadernos', simulados: 'Voltar para meus simulados', simulado: 'Voltar para simulados', revisao: 'Voltar para a revisão', assistente: 'Voltar para o Caveira', mapa: 'Voltar para o meu mapa', trilha: 'Voltar para a Trilha Bizurada', painel: 'Voltar para meu desempenho', perfil: h === 'perfil-favoritas' ? 'Voltar para as favoritas' : 'Voltar para meu perfil', inicio: S?.eu ? 'Voltar para meu painel' : 'Voltar para o início' };
   return rotulos[rota] ? { href: '#' + h, rotulo: rotulos[rota] } : null;
 };
-const estudar = f => { F = { ...f, voltar: f.voltar || origemQuestoes() }; pos = 0; ir('questoes'); };
+const estudar = (f, exata) => { F = { ...f, voltar: f.voltar || origemQuestoes() }; pos = 0; pularFeitas = !exata; ir('questoes'); };
 // botões que apagam pedem um segundo toque
 const confirmar = b => { if (b.dataset.sim) return true; const t = b.innerHTML; b.dataset.sim = 1; b.textContent = 'Toque de novo para confirmar'; setTimeout(() => { if (b.isConnected) { delete b.dataset.sim; b.innerHTML = t; } }, 3500); return false; };
 
@@ -756,7 +777,7 @@ const cliques = {
     if (!S.eu && !Q.vitrine) return ir('cadastro');
     pediu = true; const q = Q;
     if (b) { b.disabled = true; b.textContent = 'Salvando…'; }
-    try { q.resposta = await api(q.vitrine ? 'provar' : 'responder', { id: q.id, alternativa: q.escolha, ...(F.caderno && !q.vitrine ? { caderno: F.caderno } : {}) }); if (q === Q) pintarQ(); } catch (e) { erroQ(e); if (q === Q && !q.resposta) pintarQ(), erroQ(e); } finally { pediu = false; }
+    try { q.resposta = await api(q.vitrine ? 'provar' : 'responder', { id: q.id, alternativa: q.escolha, ...(F.caderno && !q.vitrine ? { caderno: F.caderno } : {}) }); if (!q.vitrine) feitasPos.add(pos); if (q === Q) pintarQ(); } catch (e) { erroQ(e); if (q === Q && !q.resposta) pintarQ(), erroQ(e); } finally { pediu = false; }
   },
   async guia(b) { Q.guia = b.dataset.k; pintarQ(); if (Q.guia === 'alunos' && !Q.comentarios) { const q = Q; q.comentarios = (await api('comentarios', { id: q.id })).itens; if (q === Q) pintarQ(); } },
   async curtir(b) { const c = await api('curtir', { id: b.dataset.id }); Q.comentarios = Q.comentarios.map(x => x.id === c.id ? c : x); b.innerHTML = `${ic('gosta', 18, c.curti)}${c.curtidas} <span class="peq">Útil</span>`; b.setAttribute('aria-pressed', c.curti); },
@@ -766,13 +787,13 @@ const cliques = {
   async removerCurso(b) { const id = b.dataset.id; if (!confirmarRemoverCurso(b.dataset.nome)) return; b.disabled = true; try { if (S.eu.cursos.includes(id)) { const r = await api('seguirCurso', { id }); S.eu.cursos = r.cursos; } avisar('Curso removido dos seus cursos. Seu progresso continua salvo.'); if (b.dataset.painel) return abrir(); const cartao = b.closest('[data-curso]'), grade = $('#meus-cursos'); cartao?.remove(); if (grade && !grade.children.length) grade.outerHTML = cursosVazio(); } catch (e) { b.disabled = false; throw e; } },
   async concluirAula(b) { const r = await api('concluirAula', { id: b.dataset.id }); S.eu.vistas = r.vistas; b.outerHTML = botaoVista(b.dataset.id); },
   async desfavoritar(b) { await api('marcar', { id: b.dataset.id }); avisar('Retirada das favoritas'); abrir(); },
-  async abrirFavorita(b) { F = { situacao: 'marcadas', voltar: { href: '#perfil-favoritas', rotulo: 'Voltar para as favoritas' } }; pos = Math.max(0, (await api('questoes', { filtros: { ...F, voltar: undefined } })).ids.indexOf(b.dataset.id)); ir('questoes'); },
-  limparFiltros: () => estudar({}), situacao: b => estudar({ situacao: b.dataset.s }), abrirNumero: b => estudar({ busca: b.dataset.id }),
+  async abrirFavorita(b) { F = { situacao: 'marcadas', voltar: { href: '#perfil-favoritas', rotulo: 'Voltar para as favoritas' } }; pos = Math.max(0, (await api('questoes', { filtros: { ...F, voltar: undefined } })).ids.indexOf(b.dataset.id)); pularFeitas = false; ir('questoes'); },
+  limparFiltros: () => estudar({}), situacao: b => estudar({ situacao: b.dataset.s }), abrirNumero: b => estudar({ busca: b.dataset.id }, true),
   treinar: b => estudar({ materia: b.dataset.m, assunto: b.dataset.s || '' }), porCarreira: b => estudar({ carreira: b.dataset.id }), limparAulas: () => { buscaAula = tipoAula = ''; abrir(); }, rolar: b => $('#a' + b.dataset.i).scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }),
   async periodoDesempenho(b) { const el = $('#pa-desempenho'); if (!el || b.disabled) return; b.disabled = true; try { const d = await api('desempenho', { dias: +b.dataset.dias }); el.innerHTML = window.BizuPainel.desempenhoHTML(d, esc, null, S.eu); } catch (e) { b.disabled = false; throw e; } },
   graficoDesempenho(b) { const el = $('#pa-desempenho'); if (el) el.innerHTML = window.BizuPainel.redesenharDesempenho(b.dataset.tipo, esc); },
   abaEdital: b => { abaEdital = b.dataset.k; abrir(); }, limparBuscaEdital: () => { buscaEdital = grupoEdital = ''; abrir().then(() => $('#edital-busca')?.focus()); }, grupoEdital: b => { grupoEdital = b.dataset.k; abrir(); }, novaNoticia: () => { abaAdmin = 'noticias'; editando = {}; abrir().then(() => scrollTo(0, 0)); },
-  async abrirCaderno(b) { F = { caderno: b.dataset.id, nomeCaderno: b.dataset.n, voltar: { href: '#caderno-' + b.dataset.id, rotulo: 'Voltar para o caderno' }, ...(b.dataset.s ? { situacao: b.dataset.s } : {}) }; pos = 0; if (!b.dataset.s) { const c = await api('caderno', { id: b.dataset.id }); if (c.proxima) pos = Math.max(0, (await api('questoes', { filtros: { ...F, voltar: undefined } })).ids.indexOf(c.proxima)); } ir('questoes'); },
+  abrirCaderno(b) { F = { caderno: b.dataset.id, nomeCaderno: b.dataset.n, voltar: { href: '#caderno-' + b.dataset.id, rotulo: 'Voltar para o caderno' }, ...(b.dataset.s ? { situacao: b.dataset.s } : {}) }; pos = 0; pularFeitas = true; ir('questoes'); },
   novoCaderno: () => ir('novocaderno'), abrirProva: b => { const { total, ...p } = S.provas[+b.dataset.i]; estudar({ ...p, origem: 'provas' }); },
   async reiniciarCaderno(b) { if (!confirmar(b)) return; await api('editarCaderno', { id: b.dataset.id, reiniciar: true }); avisar('Desempenho zerado'); abrir(); },
   async apagarCaderno(b) { if (confirmar(b)) { await api('apagarCaderno', { id: b.dataset.id }); if (F.caderno === b.dataset.id) F = {}; avisar('Caderno apagado'); ir('cadernos'); } },
@@ -874,7 +895,7 @@ zoom: b => { leitor.zoom = Math.min(3, Math.max(1, leitor.zoom + +b.dataset.z));
         CAV.status.historico = [{ id: r.simuladoId, pedido: r.pedidoEfetivo, total: r.total, cadernoId: r.cadernoId, titulo: r.titulo, criadoEm: Date.now() }, ...(CAV.status.historico || [])];
       }
       F = { ...(r.cadernoId ? { caderno: r.cadernoId } : { simuladoIds: r.ids }), nomeCaderno: r.titulo || 'Simulado Caveira', voltar: { href: '#simulados', rotulo: 'Voltar para meus simulados' }, avisoSimulado: `✅ Simulado pronto e salvo em Meu perfil → Meus simulados: ${cavResumo(p)} (${n1(r.total, 'questão', 'questões')}). ` + fonte + (r.aviso || '') };
-      pos = 0;
+      pos = 0; pularFeitas = false; // simulado do Caveira começa da primeira
       avisar(r.aviso || `${fonte}Simulado pronto: ${n1(r.total, 'questão', 'questões')}. Bons estudos!`);
       ir('questoes');
     } catch (e) {
@@ -1005,12 +1026,12 @@ document.addEventListener('submit', async e => {
 document.addEventListener('change', async e => {
   const t = e.target, m = t.dataset.m;
   if (t.form?.id === 'monta') { if (t.name === 'mat') t.closest('details').querySelectorAll('[name=ass]').forEach(x => x.checked = false); if (t.name === 'ass' && t.checked) $('[name=mat]', t.closest('details')).checked = false; if (!['nome', 'quantidade', 'ordem', 'busca'].includes(t.name)) contarCaderno(); return; }
-  if (m === 'situacaoCaderno') { F.situacao = t.value; pos = 0; return abrir(); }
+  if (m === 'situacaoCaderno') { F.situacao = t.value; pos = 0; pularFeitas = true; return abrir(); }
   if (m === 'qualGab') { porGabarito(+t.value); return abrir(); }
   if (m === 'rev') { const d = t.closest('.rev'), q = PV.qs[+d.dataset.i], k = t.dataset.k; if (k === 'usar') { q.usar = t.checked; d.classList.toggle('fora', !q.usar); } else if (k === 'gabarito') { q.gabarito = t.value === '' ? -1 : +t.value; } else if (k === 'materia') { if (q.problema === 'Escolha a matéria' && q.materia) { q.problema = ''; q.usar = true; d.classList.remove('fora'); $('summary input', d).checked = true; $('summary .selo', d).remove(); } } else if (k === 'imagem') { try { q.imagem = await reduzir(t.files[0]); avisar('Figura adicionada'); } catch { avisar('Não consegui abrir esta imagem'); } } $('#n-usar').textContent = PV.qs.filter(x => x.usar).length; return; }
   if (m === 'aulaMateria') ir(t.value ? 'aulas-' + t.value : 'aulas'); else if (m === 'pdf') { const f = t.files[0]; if (!f) return; if (window.PREVIA) { t.value = ''; return avisar('O envio de PDF funciona no site hospedado'); } avisar('Enviando PDF…'); t.disabled = true; try { const r = await buscarMaterial('?enviar=1', { method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: f }), j = await r.json(); if (!r.ok) throw new Error(j.erro); $('#c-url').value = j.url; $('#c-tipo').value = 'pdf'; avisar('PDF enviado. Toque em Salvar.'); } catch (x) { avisar(x.message || 'Não foi possível enviar.'); } finally { t.disabled = false; } }
   else if (m === 'imagem') { const f = t.files[0]; if (f) try { editando.imagem = await reduzir(f); $('#mini-imagem').innerHTML = `<img src="${esc(editando.imagem)}" alt="Imagem escolhida">`; } catch { avisar('Não consegui abrir esta imagem. Tente JPG ou PNG.'); } } else if (m === 'aulaTipo') { tipoAula = t.value; abrir(); }
-  else if (t.form?.id === 'filtros') { const d = Object.fromEntries(new FormData(t.form)); if (t.name === 'materia') d.assunto = ''; if (t.name === 'carreira') d.materia = d.assunto = ''; if (F.caderno) return; F = { ...Object.fromEntries(Object.entries(d).filter(x => x[1])), ...(F.voltar ? { voltar: F.voltar } : {}) }; pos = 0; const aberto = $('.filtros').open, id = t.id; await abrir(); if ($('.filtros')) { $('.filtros').open = aberto; $('#' + id)?.focus(); } }
+  else if (t.form?.id === 'filtros') { const d = Object.fromEntries(new FormData(t.form)); if (t.name === 'materia') d.assunto = ''; if (t.name === 'carreira') d.materia = d.assunto = ''; if (F.caderno) return; F = { ...Object.fromEntries(Object.entries(d).filter(x => x[1])), ...(F.voltar ? { voltar: F.voltar } : {}) }; pos = 0; pularFeitas = true; const aberto = $('.filtros').open, id = t.id; await abrir(); if ($('.filtros')) { $('.filtros').open = aberto; $('#' + id)?.focus(); } }
 });
 document.addEventListener('input', e => { const t = e.target, m = t.dataset.m; if (m === 'buscaAdm') { clearTimeout(listarQuestoes.t); listarQuestoes.t = setTimeout(listarQuestoes, 250); }
   else if (m === 'rev' && t.type !== 'checkbox' && t.type !== 'file' && t.tagName !== 'SELECT') { const q = PV.qs[+t.closest('.rev').dataset.i], k = t.dataset.k; if (k === 'materia') q.antes ??= q.materia; k.startsWith('alt') ? q.alternativas[+k[3]] = t.value : q[k] = t.value; }
@@ -1026,6 +1047,10 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'Enter' && !e.target.closest('button:not(.alt),a')) { if (Q?.escolha != null && !Q.resposta) { e.preventDefault(); cliques.responder(); } }
   else if (e.key.length === 1) { const i = (Q?.tipo === 'CE' ? 'CE' : LETRAS).indexOf(e.key.toUpperCase()); $(`[data-c=escolher][data-i="${i}"]:not(:disabled)`)?.click(); }
 });
+// Link genérico pra Questões (barra inferior, menu, revisão...): abre na
+// primeira não respondida da lista atual. Botões com destino exato
+// (favorita, número) não são <a href="#questoes"> e não passam por aqui.
+document.addEventListener('click', e => { if (e.target.closest('a[href="#questoes"]:not([data-c])')) pularFeitas = true; });
 addEventListener('hashchange', () => { editando = null; if (location.hash === '#assistente' && CAV) { CAV.status = null; CAV.erroStatus = ''; } abrir().then(() => scrollTo(0, 0)); });
 // volta do Google / do link de confirmação: espera a sessão assentar (api.js
 // limpa o hash e deixa destino+aviso), carrega já logado e cai na tela certa
