@@ -26,11 +26,13 @@
     return ((i + dir) % total + total) % total;
   }
   // imagem do slide: foto enviada pelo admin > foto de carreira > logo no fundo escuro
-  function imagemDe(n) {
-    for (var k of ['capa','mini','imagem']) if (n && typeof n[k] === 'string' && /^(data:image\/|https:\/\/)/.test(n[k])) return n[k];
-    if (n && /^[a-z0-9-]+$/.test(n.foto || '')) return 'img/' + n.foto + '.jpg';
-    return '';
+  function imagensDe(n) {
+    var r = [];
+    for (var k of ['capa','mini','imagem']) if (n && typeof n[k] === 'string' && /^(data:image\/|https:\/\/)/.test(n[k])) r.push(n[k]);
+    if (!r.length && n && /^[a-z0-9-]+$/.test(n.foto || '')) r.push('img/' + n.foto + '.jpg');
+    return r;
   }
+  function imagemDe(n) { return imagensDe(n)[0] || ''; }
 
   function html(noticias, opts) {
     opts = opts || {};
@@ -39,12 +41,12 @@
     if (!lista.length) return '';
     var varios = lista.length > 1;
     var slides = lista.map(function (n, i) {
-      var img = imagemDe(n);
+      var imgs = imagensDe(n), img = imgs[0] || '';
       return '<a class="ns-slide' + (img ? '' : ' ns-sem-foto') + '" href="#noticia-' + esc(n.id) + '"'
         + ' role="group" aria-roledescription="slide" aria-label="' + (i + 1) + ' de ' + lista.length + ': ' + esc(n.titulo) + '"'
         + (i ? ' aria-hidden="true" tabindex="-1"' : '') + '>'
         + (img
-          ? '<img src="' + esc(img) + '" alt="" loading="' + (i ? 'lazy' : 'eager') + '">'
+          ? '<img src="' + esc(img) + '"' + (imgs[1] ? ' data-reserva="' + esc(imgs[1]) + '"' : '') + ' alt="" loading="' + (i ? 'lazy' : 'eager') + '">'
           : '<img class="ns-logo" src="img/logo-128.png" alt="" width="96" height="96">')
         + '<span class="ns-veu" aria-hidden="true"></span>'
         + '<span class="ns-texto">'
