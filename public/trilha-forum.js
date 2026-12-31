@@ -802,7 +802,25 @@
      aqui só mostramos o que a RPC devolver (progresso null = oculto,
      nem amigo vê). Se a migration ainda não rodou, a sidebar some e
      o fórum clássico continua igual. */
-  var social = { dados: null, carregando: false, erro: false };
+  var social = { dados: null, carregando: false, erro: false,
+    // caixinhas da Comunidade recolhidas por padrão (pedido do
+    // Fernando): barrinha lateral, maximiza quando quiser.
+    // Preferência salva no aparelho; sem preferência = recolhida.
+    recolhida: (function () {
+      try {
+        return !(typeof localStorage !== 'undefined' &&
+          localStorage.getItem('bizu-comunidade-recolhida') === '0');
+      } catch (e) { return true; }
+    })() };
+
+  function salvarRecolhida() {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('bizu-comunidade-recolhida',
+          social.recolhida ? '1' : '0');
+      }
+    } catch (e) { /* preferência só nesta sessão */ }
+  }
   var perfilAberto = null; // id do perfil no modal
 
   function relacaoDe(p) { return (p && p.relacao) || 'nenhuma'; }
@@ -878,23 +896,68 @@
         esc(pr.curso) + '</b></p>' : '');
   }
 
+  function cabecaSocialHTML() {
+    return '<div class="tf-social-cabeca"><b>👥 Comunidade</b>' +
+      '<button class="liso mini" data-tf="social-recolher" ' +
+      'aria-expanded="true" title="Recolher a Comunidade">' +
+      'Recolher ▸</button></div>';
+  }
+
+  // Barrinha da Comunidade recolhida: ocupa uma faixa estreita,
+  // mostra pedidos novos e quantos estão online, e maximiza no toque.
+  function sidebarRecolhidaHTML() {
+    var d = social.dados || {};
+    var pedidos = (d.eu && d.eu.pedidosRecebidos) || 0;
+    var online = (d.online || []).length;
+    return '<aside class="tf-social tf-social-recolhida" ' +
+      'id="tf-social-lado" aria-label="Comunidade recolhida">' +
+      '<button class="tf-social-expandir" data-tf="social-expandir" ' +
+      'aria-expanded="false" aria-label="Maximizar a Comunidade' +
+      (pedidos ? ' (' + pedidos + ' pedidos de amizade novos)' : '') +
+      (online ? ' (' + online + ' online agora)' : '') + '" ' +
+      'title="Maximizar a Comunidade">' +
+      '<span class="tf-social-expandir-icone" aria-hidden="true">👥</span>' +
+      (pedidos
+        ? '<span class="tf-social-selo" aria-hidden="true">' +
+          pedidos + '</span>' : '') +
+      (online
+        ? '<span class="tf-social-online-qtd" aria-hidden="true">' +
+          '<i class="tf-chat-ponto"></i>' + online + '</span>' : '') +
+      '<span class="tf-social-expandir-texto" aria-hidden="true">' +
+      'Comunidade</span>' +
+      '<span class="tf-social-expandir-seta" aria-hidden="true">▸</span>' +
+      '</button></aside>';
+  }
+
   function sidebarHTML() {
     if (social.erro) return '';
+    if (social.recolhida) return sidebarRecolhidaHTML();
     if (!social.dados) {
       return '<aside class="tf-social" id="tf-social-lado" ' +
-        'aria-label="Comunidade"><section class="caixa tf-social-secao">' +
+        'aria-label="Comunidade">' + cabecaSocialHTML() +
+        '<section class="caixa tf-social-secao">' +
         '<p class="tf-esperando"><i></i>Carregando a comunidade…</p>' +
         '</section></aside>';
     }
     var d = social.dados;
     var eu = d.eu || {};
+    // ponto verde em todas as listas: quem está online (servidor já
+    // manda online no cartão; aqui reforça com a lista de online)
+    var onlineIds = {};
+    (d.online || []).forEach(function (p) { onlineIds[p.id] = 1; });
+    var comOnline = function (p) {
+      return (p.online || onlineIds[p.id])
+        ? Object.assign({}, p, { online: true }) : p;
+    };
     var html = '<aside class="tf-social" id="tf-social-lado" ' +
-      'aria-label="Comunidade">';
+      'aria-label="Comunidade">' + cabecaSocialHTML();
 
     // Meu cartão + privacidade
     html += '<section class="caixa tf-social-secao tf-meu-cartao">' +
       '<div class="tf-pessoa-quem tf-sem-bt">' +
       '<span class="tf-avatar-wrap">' + avatarHTML(eu.nome, eu.foto) +
+      (eu.mostrarPresenca
+        ? '<i class="tf-online" title="Você aparece online"></i>' : '') +
       '</span><span class="tf-pessoa-nome"><b>' + esc(eu.nome || 'Aluno') +
       '</b>' + (eu.pro ? ' <span class="selo preto">Pro</span>' : '') +
       '<small class="cinza">' + n1(eu.amigos, 'amigo', 'amigos') +
@@ -917,7 +980,7 @@
     if ((d.pedidos || []).length) {
       html += secaoSocialHTML('Pedidos de amizade',
         d.pedidos.map(function (p) {
-          return pessoaLinhaHTML(p, 'quer ser seu amigo');
+          return pessoaLinhaHTML(comOnline(p), 'quer ser seu amigo');
         }).join(''));
     }
 
@@ -931,7 +994,7 @@
     (d.ativos || []).forEach(function (p) {
       if (vistos[p.id]) return;
       vistos[p.id] = 1;
-      gente.push(pessoaLinhaHTML(p,
+      gente.push(pessoaLinhaHTML(comOnline(p),
         'ativo no fórum ' + tempo(p.ultimaAtividade)));
     });
     if (gente.length) {
@@ -941,10 +1004,10 @@
     if ((d.amigos || []).length || (d.enviados || []).length) {
       html += secaoSocialHTML('Meus amigos',
         (d.amigos || []).map(function (p) {
-          return pessoaLinhaHTML(p, '');
+          return pessoaLinhaHTML(comOnline(p), '');
         }).join('') +
         (d.enviados || []).map(function (p) {
-          return pessoaLinhaHTML(p, 'aguardando resposta');
+          return pessoaLinhaHTML(comOnline(p), 'aguardando resposta');
         }).join(''));
     }
 
@@ -956,7 +1019,7 @@
       ((d.sugestoes || []).length
         ? '<p class="cinza peq tf-sugestoes-titulo">Ativos no fórum:</p>' +
           d.sugestoes.map(function (p) {
-            return pessoaLinhaHTML(p, '');
+            return pessoaLinhaHTML(comOnline(p), '');
           }).join('')
         : '') +
       '</section>';
@@ -964,7 +1027,7 @@
     if ((d.recentes || []).length) {
       html += secaoSocialHTML('Membros recentes',
         d.recentes.map(function (p) {
-          return pessoaLinhaHTML(p, 'entrou ' + tempo(p.desde));
+          return pessoaLinhaHTML(comOnline(p), 'entrou ' + tempo(p.desde));
         }).join(''));
     }
     return html + '</aside>';
@@ -976,6 +1039,11 @@
     if (!lado) return;
     var tmp = document.createElement('div');
     tmp.innerHTML = sidebarHTML();
+    var gradeAtual = document.querySelector('.tf-social-grade');
+    if (gradeAtual) {
+      gradeAtual.classList.toggle('tf-grade-recolhida',
+        !!social.recolhida);
+    }
     if (tmp.firstChild) lado.replaceWith(tmp.firstChild);
     else {
       // sem social (migration pendente): some a lateral E a aba
@@ -1017,7 +1085,8 @@
        social.dados.eu.pedidosRecebidos
         ? ' (' + social.dados.eu.pedidosRecebidos + ')' : '') +
       '</button></div>' +
-      '<div class="tf-social-grade" data-aba="' +
+      '<div class="tf-social-grade' +
+      (social.recolhida ? ' tf-grade-recolhida' : '') + '" data-aba="' +
       (aba === 'comunidade' ? 'comunidade' : 'principal') + '">' +
       '<div class="tf-social-main">' + principal + '</div>' +
       sidebarHTML() + '</div>';
@@ -1041,9 +1110,13 @@
       ? new Date(p.desde).toLocaleDateString('pt-BR',
           { month: 'long', year: 'numeric' }) : '';
     var corpo = '<div class="tf-perfil-topo">' +
-      avatarHTML(p.nome, p.foto) +
+      '<span class="tf-avatar-wrap">' + avatarHTML(p.nome, p.foto) +
+      (p.online ? '<i class="tf-online" title="Online agora"></i>' : '') +
+      '</span>' +
       '<div><h2>' + esc(p.nome) +
       (p.pro ? ' <span class="selo preto">Pro</span>' : '') + '</h2>' +
+      (p.online ? '<p class="tf-perfil-online"><i class="tf-chat-ponto">' +
+        '</i>Online agora</p>' : '') +
       (desde ? '<p class="cinza peq">Aluno desde ' + esc(desde) +
         '</p>' : '') +
       '<p class="cinza peq">' + n1(p.topicos, 'tópico', 'tópicos') +
@@ -2124,6 +2197,15 @@
   async function acaoForum(b) {
     var acao = b.dataset.tf;
     var g = geracao;
+    if (acao === 'social-expandir' || acao === 'social-recolher') {
+      social.recolhida = acao === 'social-recolher';
+      salvarRecolhida();
+      pintarSocial();
+      var foco = document.querySelector(social.recolhida
+        ? '[data-tf="social-expandir"]' : '[data-tf="social-recolher"]');
+      if (foco && foco.focus) foco.focus({ preventScroll: true });
+      return;
+    }
     if (acao === 'perfil') { abrirPerfil(b.dataset.id); return; }
     if (acao === 'perfil-fechar') { fecharPerfil(); return; }
     if (acao.indexOf('amigo-') === 0) { acaoAmizade(b); return; }
