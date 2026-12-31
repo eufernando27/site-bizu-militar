@@ -727,9 +727,342 @@
     categoria: '', categorias: [], topicos: [],
     carregando: false, erro: '', novoAberto: false,
     denunciasAberto: false, denuncias: null,
-    denunciasCarregando: false, denunciasErro: '',
+    denunciasCarregando: false, denunciasErro: '', aba: 'principal',
   };
-  var topicoAtual = { id: null, dados: null, carregando: false, erro: '' };
+  var topicoAtual = { id: null, dados: null, carregando: false, erro: '',
+    aba: 'principal' };
+  /* ---- Fórum social: sidebar, amigos, perfil público ----
+     Privacidade: progresso e presença nascem OCULTOS no servidor;
+     aqui só mostramos o que a RPC devolver (progresso null = oculto,
+     nem amigo vê). Se a migration ainda não rodou, a sidebar some e
+     o fórum clássico continua igual. */
+  var social = { dados: null, carregando: false, erro: false };
+  var perfilAberto = null; // id do perfil no modal
+
+  function relacaoDe(p) { return (p && p.relacao) || 'nenhuma'; }
+
+  function acaoAmigoHTML(p) {
+    if (!p || !p.id) return '';
+    var r = relacaoDe(p);
+    if (r === 'eu') return '';
+    if (r === 'amigos') {
+      return '<span class="tf-amigo-ok">' + ic('certo', 13) + 'Amigos</span>' +
+        '<button class="liso mini tf-apagar" data-tf="amigo-remover" ' +
+        'data-id="' + esc(p.id) + '" data-nome="' + esc(p.nome) +
+        '">Desfazer</button>';
+    }
+    if (r === 'pedido_enviado') {
+      return '<span class="cinza peq">Pedido enviado</span>' +
+        '<button class="liso mini" data-tf="amigo-remover" data-id="' +
+        esc(p.id) + '" data-nome="' + esc(p.nome) + '">Cancelar</button>';
+    }
+    if (r === 'pedido_recebido') {
+      return '<button class="sol mini" data-tf="amigo-aceitar" data-id="' +
+        esc(p.id) + '">Aceitar</button>' +
+        '<button class="liso mini" data-tf="amigo-recusar" data-id="' +
+        esc(p.id) + '">Recusar</button>';
+    }
+    return '<button class="mini" data-tf="amigo-pedir" data-id="' +
+      esc(p.id) + '">+ Adicionar</button>';
+  }
+
+  function pessoaLinhaHTML(p, extra) {
+    return '<div class="tf-pessoa">' +
+      '<button class="tf-pessoa-quem" data-tf="perfil" data-id="' +
+      esc(p.id) + '" aria-label="Ver perfil de ' + esc(p.nome) + '">' +
+      '<span class="tf-avatar-wrap">' + avatarHTML(p.nome, p.foto) +
+      (p.online ? '<i class="tf-online" title="Online agora"></i>' : '') +
+      '</span><span class="tf-pessoa-nome"><b>' + esc(p.nome) + '</b>' +
+      (p.pro ? ' <span class="selo preto">Pro</span>' : '') +
+      (extra ? '<small class="cinza">' + esc(extra) + '</small>' : '') +
+      '</span></button>' +
+      '<span class="tf-pessoa-acoes">' + acaoAmigoHTML(p) + '</span></div>';
+  }
+
+  function secaoSocialHTML(titulo, corpo) {
+    if (!corpo) return '';
+    return '<section class="caixa tf-social-secao"><h3>' + esc(titulo) +
+      '</h3>' + corpo + '</section>';
+  }
+
+  function numerosProgressoHTML(pr) {
+    if (!pr) return '';
+    var itens = [
+      [Number(pr.questoes) || 0, 'questões'],
+      [(Number(pr.percentual) || 0) + '%', 'de acerto'],
+      [Number(pr.sequencia) || 0,
+        (Number(pr.sequencia) === 1 ? 'dia seguido' : 'dias seguidos')],
+    ];
+    if (pr.rankingPosicao) {
+      itens.push(['#' + pr.rankingPosicao, 'no ranking da semana']);
+    }
+    return '<div class="tf-perfil-numeros">' + itens.map(function (i) {
+      return '<span><b>' + esc(i[0]) + '</b><small>' + esc(i[1]) +
+        '</small></span>';
+    }).join('') + '</div>' +
+      (pr.curso ? '<p class="cinza peq">Estuda para: <b>' +
+        esc(pr.curso) + '</b></p>' : '');
+  }
+
+  function sidebarHTML() {
+    if (social.erro) return '';
+    if (!social.dados) {
+      return '<aside class="tf-social" id="tf-social-lado" ' +
+        'aria-label="Comunidade"><section class="caixa tf-social-secao">' +
+        '<p class="tf-esperando"><i></i>Carregando a comunidade…</p>' +
+        '</section></aside>';
+    }
+    var d = social.dados;
+    var eu = d.eu || {};
+    var html = '<aside class="tf-social" id="tf-social-lado" ' +
+      'aria-label="Comunidade">';
+
+    // Meu cartão + privacidade
+    html += '<section class="caixa tf-social-secao tf-meu-cartao">' +
+      '<div class="tf-pessoa-quem tf-sem-bt">' +
+      '<span class="tf-avatar-wrap">' + avatarHTML(eu.nome, eu.foto) +
+      '</span><span class="tf-pessoa-nome"><b>' + esc(eu.nome || 'Aluno') +
+      '</b>' + (eu.pro ? ' <span class="selo preto">Pro</span>' : '') +
+      '<small class="cinza">' + n1(eu.amigos, 'amigo', 'amigos') +
+      (eu.pedidosRecebidos
+        ? ' · ' + n1(eu.pedidosRecebidos, 'pedido novo', 'pedidos novos')
+        : '') + '</small></span></div>' +
+      numerosProgressoHTML(eu.progresso) +
+      '<div class="tf-privacidade">' +
+      '<label class="tf-interruptor"><input type="checkbox" ' +
+      'data-tf-change="privacidade" data-campo="mostrarProgresso"' +
+      (eu.mostrarProgresso ? ' checked' : '') + '><span></span>' +
+      'Mostrar meu progresso no perfil</label>' +
+      '<label class="tf-interruptor"><input type="checkbox" ' +
+      'data-tf-change="privacidade" data-campo="mostrarPresenca"' +
+      (eu.mostrarPresenca ? ' checked' : '') + '><span></span>' +
+      'Aparecer como online</label>' +
+      '<p class="cinza peq">Desligado = ninguém vê, nem amigos.</p>' +
+      '</div></section>';
+
+    if ((d.pedidos || []).length) {
+      html += secaoSocialHTML('Pedidos de amizade',
+        d.pedidos.map(function (p) {
+          return pessoaLinhaHTML(p, 'quer ser seu amigo');
+        }).join(''));
+    }
+
+    // Online (opt-in) + ativos no fórum (público), sem repetir
+    var vistos = {};
+    var gente = [];
+    (d.online || []).forEach(function (p) {
+      vistos[p.id] = 1;
+      gente.push(pessoaLinhaHTML(p, 'online agora'));
+    });
+    (d.ativos || []).forEach(function (p) {
+      if (vistos[p.id]) return;
+      vistos[p.id] = 1;
+      gente.push(pessoaLinhaHTML(p,
+        'ativo no fórum ' + tempo(p.ultimaAtividade)));
+    });
+    if (gente.length) {
+      html += secaoSocialHTML('Quem está por aqui', gente.join(''));
+    }
+
+    if ((d.amigos || []).length || (d.enviados || []).length) {
+      html += secaoSocialHTML('Meus amigos',
+        (d.amigos || []).map(function (p) {
+          return pessoaLinhaHTML(p, '');
+        }).join('') +
+        (d.enviados || []).map(function (p) {
+          return pessoaLinhaHTML(p, 'aguardando resposta');
+        }).join(''));
+    }
+
+    html += '<section class="caixa tf-social-secao"><h3>Adicionar amigos</h3>' +
+      '<label class="tf-busca-membro">Buscar aluno' +
+      '<input type="search" data-tf-busca-membro autocomplete="off" ' +
+      'placeholder="Nome do aluno"></label>' +
+      '<div id="tf-busca-resultado"></div>' +
+      ((d.sugestoes || []).length
+        ? '<p class="cinza peq tf-sugestoes-titulo">Ativos no fórum:</p>' +
+          d.sugestoes.map(function (p) {
+            return pessoaLinhaHTML(p, '');
+          }).join('')
+        : '') +
+      '</section>';
+
+    if ((d.recentes || []).length) {
+      html += secaoSocialHTML('Membros recentes',
+        d.recentes.map(function (p) {
+          return pessoaLinhaHTML(p, 'entrou ' + tempo(p.desde));
+        }).join(''));
+    }
+    return html + '</aside>';
+  }
+
+  function pintarSocial() {
+    if (typeof document === 'undefined') return;
+    var lado = document.getElementById('tf-social-lado');
+    if (!lado) return;
+    var tmp = document.createElement('div');
+    tmp.innerHTML = sidebarHTML();
+    if (tmp.firstChild) lado.replaceWith(tmp.firstChild);
+    else {
+      // sem social (migration pendente): some a lateral E a aba
+      lado.remove();
+      var abas = document.querySelector('.tf-abas-social');
+      if (abas) abas.remove();
+      var grade = document.querySelector('.tf-social-grade');
+      if (grade) grade.dataset.aba = 'principal';
+    }
+  }
+
+  async function carregarSocial(g) {
+    if (social.carregando) return;
+    social.carregando = true;
+    try {
+      var r = await ctx.api('forumSocial', {});
+      social.dados = r || null;
+      social.erro = !r;
+    } catch (e) {
+      // migration ainda não rodou / sem rede: fórum clássico segue
+      social.erro = true;
+      social.dados = null;
+    } finally {
+      social.carregando = false;
+      if (g === geracao) pintarSocial();
+    }
+  }
+
+  // Grade principal + lateral; no celular vira aba Tópicos|Comunidade
+  function gradeSocialHTML(principal, aba, rotuloPrincipal) {
+    return '<div class="tf-abas tf-abas-social" role="tablist" ' +
+      'aria-label="Fórum e comunidade">' +
+      '<button role="tab" data-tf="aba-social" data-aba="principal" ' +
+      'aria-selected="' + (aba !== 'comunidade') + '">' +
+      esc(rotuloPrincipal) + '</button>' +
+      '<button role="tab" data-tf="aba-social" data-aba="comunidade" ' +
+      'aria-selected="' + (aba === 'comunidade') + '">Comunidade' +
+      (social.dados && social.dados.eu &&
+       social.dados.eu.pedidosRecebidos
+        ? ' (' + social.dados.eu.pedidosRecebidos + ')' : '') +
+      '</button></div>' +
+      '<div class="tf-social-grade" data-aba="' +
+      (aba === 'comunidade' ? 'comunidade' : 'principal') + '">' +
+      '<div class="tf-social-main">' + principal + '</div>' +
+      sidebarHTML() + '</div>';
+  }
+
+  function autorBotaoHTML(nome, foto, id, meu) {
+    if (!id) return avatarHTML(nome, foto);
+    return '<button class="tf-autor-bt" data-tf="perfil" data-id="' +
+      esc(id) + '" aria-label="Ver perfil de ' + esc(nome) + '">' +
+      avatarHTML(nome, foto) + '</button>';
+  }
+  function autorNomeHTML(nome, id, meu) {
+    var selo = meu ? ' <span class="selo preto">você</span>' : '';
+    if (!id) return '<b>' + esc(nome) + '</b>' + selo;
+    return '<button class="tf-autor-nome" data-tf="perfil" data-id="' +
+      esc(id) + '"><b>' + esc(nome) + '</b></button>' + selo;
+  }
+
+  function perfilHTML(p) {
+    var desde = p.desde
+      ? new Date(p.desde).toLocaleDateString('pt-BR',
+          { month: 'long', year: 'numeric' }) : '';
+    var corpo = '<div class="tf-perfil-topo">' +
+      avatarHTML(p.nome, p.foto) +
+      '<div><h2>' + esc(p.nome) +
+      (p.pro ? ' <span class="selo preto">Pro</span>' : '') + '</h2>' +
+      (desde ? '<p class="cinza peq">Aluno desde ' + esc(desde) +
+        '</p>' : '') +
+      '<p class="cinza peq">' + n1(p.topicos, 'tópico', 'tópicos') +
+      ' · ' + n1(p.respostas, 'resposta', 'respostas') + ' no fórum</p>' +
+      '</div></div>';
+    if (p.progresso) {
+      corpo += numerosProgressoHTML(p.progresso);
+    } else if (relacaoDe(p) !== 'eu') {
+      corpo += '<p class="tf-progresso-oculto">' + ic('cadeado', 16) +
+        ' Este aluno prefere manter o progresso oculto.</p>';
+    }
+    var acoes = acaoAmigoHTML(p);
+    if (acoes) corpo += '<div class="linha tf-perfil-acoes">' + acoes + '</div>';
+    return corpo;
+  }
+
+  function fecharPerfil() {
+    perfilAberto = null;
+    if (typeof document === 'undefined') return;
+    var m = document.getElementById('tf-perfil-modal');
+    if (m) m.remove();
+  }
+
+  async function abrirPerfil(id) {
+    if (typeof document === 'undefined' || !id) return;
+    fecharPerfil();
+    perfilAberto = id;
+    var m = document.createElement('div');
+    m.id = 'tf-perfil-modal';
+    m.className = 'tf-modal-fundo';
+    m.innerHTML = '<div class="caixa tf-modal" role="dialog" ' +
+      'aria-modal="true" aria-label="Perfil do aluno">' +
+      '<button class="liso mini tf-modal-fechar" data-tf="perfil-fechar" ' +
+      'aria-label="Fechar">✕</button>' +
+      '<div id="tf-perfil-corpo"><p class="tf-esperando"><i></i>' +
+      'Abrindo o perfil…</p></div></div>';
+    document.body.appendChild(m);
+    m.addEventListener('click', function (e) {
+      if (e.target === m) fecharPerfil();
+    });
+    try {
+      var p = await ctx.api('forumPerfil', { usuario: id });
+      if (perfilAberto !== id) return;
+      var corpo = document.getElementById('tf-perfil-corpo');
+      if (corpo) corpo.innerHTML = perfilHTML(p || {});
+    } catch (e) {
+      if (perfilAberto !== id) return;
+      var c2 = document.getElementById('tf-perfil-corpo');
+      if (c2) {
+        c2.innerHTML = '<p class="tf-erro" role="alert">' +
+          esc(erroMsg(e, 'Não deu pra abrir esse perfil agora.')) + '</p>';
+      }
+    }
+  }
+
+  async function acaoAmizade(b) {
+    var acao = b.dataset.tf;
+    var id = b.dataset.id;
+    if (!id) return;
+    if (acao === 'amigo-remover') {
+      var ok = typeof window === 'undefined' || !window.confirm ||
+        window.confirm('Desfazer a amizade com ' +
+          (b.dataset.nome || 'esse aluno') + '?');
+      if (!ok) return;
+    }
+    b.disabled = true;
+    try {
+      var r;
+      if (acao === 'amigo-pedir') {
+        r = await ctx.api('forumAmigoPedir', { usuario: id });
+        avisar(r && r.relacao === 'amigos'
+          ? 'Vocês agora são amigos! 💀' : 'Pedido de amizade enviado.');
+      } else if (acao === 'amigo-aceitar') {
+        r = await ctx.api('forumAmigoResponder',
+          { usuario: id, aceitar: true });
+        avisar('Amizade aceita! 💀');
+      } else if (acao === 'amigo-recusar') {
+        r = await ctx.api('forumAmigoResponder',
+          { usuario: id, aceitar: false });
+        avisar('Pedido recusado.');
+      } else {
+        r = await ctx.api('forumAmigoRemover', { usuario: id });
+        avisar('Pronto, desfeito.');
+      }
+      await carregarSocial(geracao);
+      pintarSocial();
+      if (perfilAberto === id) abrirPerfil(id);
+    } catch (e) {
+      b.disabled = false;
+      avisar(erroMsg(e, 'Não deu pra fazer isso agora.'));
+    }
+  }
+
 
   function vitrineForumHTML() {
     return cabeca('Fórum', 'forum',
@@ -857,13 +1190,13 @@
       return String(c.id) === String(forum.categoria);
     })[0] || {}).nome;
     var buscavel = [t.titulo, t.autor, categoria].filter(Boolean).join(' ');
-    return '<a class="tf-topico" href="#forum-' + esc(t.id) +
-      '" data-busca-texto="' + esc(buscavel) + '">' +
-      avatarHTML(t.autor, t.autorFoto) +
-      '<span class="tf-topico-miolo"><b>' + esc(t.titulo) + '</b>' +
-      '<small class="cinza">' +
-      [t.autor, tempo(t.atualizadoEm || t.criadoEm)]
-        .filter(Boolean).map(esc).join(' · ') + '</small>' +
+    return '<div class="tf-topico" data-busca-texto="' + esc(buscavel) +
+      '">' + autorBotaoHTML(t.autor, t.autorFoto, t.autorId, t.meu) +
+      '<span class="tf-topico-miolo"><a class="tf-topico-titulo-link" ' +
+      'href="#forum-' + esc(t.id) + '"><b>' + esc(t.titulo) +
+      '</b></a>' +
+      '<small class="cinza">' + autorNomeHTML(t.autor, t.autorId, t.meu) +
+      ' · ' + esc(tempo(t.atualizadoEm || t.criadoEm)) + '</small>' +
       '<span class="tf-topico-selos">' +
       (t.categoriaNome ? '<span class="selo">' + esc(t.categoriaNome) +
         '</span>' : '') +
@@ -874,14 +1207,11 @@
       '<span class="tf-topico-respostas"><b>' +
       (Number(t.respostas) || 0) + '</b><small>' +
       ((Number(t.respostas) || 0) === 1 ? 'resposta' : 'respostas') +
-      '</small></span></a>';
+      '</small></span></div>';
   }
 
   function forumListaHTML() {
-    var html = cabeca('Fórum', 'forum',
-      'Dúvida numa questão, bizu de prova, papo com quem estuda pro ' +
-      'mesmo concurso. Respeito sempre — quem ajuda, sobe junto.') +
-      '<section class="faixa"><div class="pilha" style="gap:18px">' +
+    var principal = '<div class="pilha" style="gap:18px">' +
       // campo de categoria colado nos chips que ele filtra (wrapper
       // evita somar o gap da pilha com a margem do próprio campo)
       '<div>' + buscaCategoriasHTML() +
@@ -895,21 +1225,21 @@
       forum.novoAberto + '">+ Novo tópico</button></div></div></div>' +
       novoTopicoHTML() + denunciasHTML();
     if (forum.carregando) {
-      html += '<div class="vazio" role="status">' +
+      principal += '<div class="vazio" role="status">' +
         '<p class="tf-esperando"><i></i>Carregando tópicos…</p></div>';
     } else if (forum.erro) {
-      html += '<div class="vazio"><h3>Não deu pra carregar o fórum</h3>' +
+      principal += '<div class="vazio"><h3>Não deu pra carregar o fórum</h3>' +
         '<p class="cinza">' + esc(forum.erro) + '</p>' +
         '<button class="sol" data-tf="forum-retry">Tentar de novo</button></div>';
     } else if (!forum.topicos.length) {
-      html += '<div class="vazio"><h3>Nenhum tópico por aqui ainda</h3>' +
+      principal += '<div class="vazio"><h3>Nenhum tópico por aqui ainda</h3>' +
         '<p class="cinza">Abra o primeiro: uma dúvida, um bizu de estudo ' +
         'ou como você está se preparando.</p>' +
         '<button class="sol" data-tf="novo-topico">Abrir o primeiro tópico</button></div>';
     } else {
       // busca só com lista na tela (carregando/erro/vazio não têm o
       // que filtrar), colada na lista que ela filtra
-      html += '<div>' + buscaListaHTML({
+      principal += '<div>' + buscaListaHTML({
         alvo: '#tf-forum-topicos',
         rotulo: 'Pesquisar tópico',
         placeholder: 'Título, autor ou categoria',
@@ -918,7 +1248,12 @@
       }) + '<div class="tf-topicos" id="tf-forum-topicos">' +
         forum.topicos.map(topicoLinhaHTML).join('') + '</div></div>';
     }
-    return html + '</div></section>';
+    return cabeca('Fórum', 'forum',
+      'Dúvida numa questão, bizu de prova, papo com quem estuda pro ' +
+      'mesmo concurso. Respeito sempre — quem ajuda, sobe junto.') +
+      '<section class="faixa">' +
+      gradeSocialHTML(principal + '</div>', forum.aba, 'Tópicos') +
+      '</section>';
   }
 
   function pintarForumLista() { return pintar(forumListaHTML()); }
@@ -966,9 +1301,9 @@
     var podeMelhor = (topico.meu || admin()) && !r.melhor;
     return '<article class="caixa tf-resposta' +
       (r.melhor ? ' tf-resposta-melhor' : '') + '">' +
-      '<div class="tf-post-cabeca">' + avatarHTML(r.autor, r.autorFoto) +
-      '<span class="tf-autor"><b>' + esc(r.autor) + '</b>' +
-      (r.meu ? ' <span class="selo preto">você</span>' : '') +
+      '<div class="tf-post-cabeca">' +
+      autorBotaoHTML(r.autor, r.autorFoto, r.autorId, r.meu) +
+      '<span class="tf-autor">' + autorNomeHTML(r.autor, r.autorId, r.meu) +
       ' <small class="cinza">· ' + esc(tempo(r.criadoEm)) + '</small></span>' +
       (r.melhor ? '<span class="selo tf-selo-feito tf-melhor-selo">' +
         ic('certo', 14) + 'Melhor resposta</span>' : '') +
@@ -999,15 +1334,15 @@
     respostas.sort(function (a, b) {
       return (b.melhor ? 1 : 0) - (a.melhor ? 1 : 0);
     });
-    return '<section class="faixa"><div class="pilha" style="gap:18px">' +
+    var principal = '<div class="pilha" style="gap:18px">' +
       '<p><a href="#forum">← Voltar pro fórum</a></p>' +
       '<article class="caixa tf-post">' +
       (t.categoriaNome ? '<span class="selo">' + esc(t.categoriaNome) +
         '</span>' : '') +
       '<h1 class="tf-topico-titulo">' + esc(t.titulo) + '</h1>' +
-      '<div class="tf-post-cabeca">' + avatarHTML(t.autor, t.autorFoto) +
-      '<span class="tf-autor"><b>' + esc(t.autor) + '</b>' +
-      (t.meu ? ' <span class="selo preto">você</span>' : '') +
+      '<div class="tf-post-cabeca">' +
+      autorBotaoHTML(t.autor, t.autorFoto, t.autorId, t.meu) +
+      '<span class="tf-autor">' + autorNomeHTML(t.autor, t.autorId, t.meu) +
       ' <small class="cinza">· ' + esc(tempo(t.criadoEm)) + '</small></span></div>' +
       '<div class="tf-texto">' + textoAlunoHTML(t.texto) + '</div>' +
       acoesPostHTML('topico', t.id, t.meu, t.autor) +
@@ -1025,8 +1360,9 @@
       '</label>' +
       '<p class="tf-erro" role="alert"></p>' +
       '<div class="linha"><button class="sol" type="submit">' +
-      'Publicar resposta</button></div></form>' +
-      '</div></section>';
+      'Publicar resposta</button></div></form></div>';
+    return '<section class="faixa">' +
+      gradeSocialHTML(principal, topicoAtual.aba, 'Tópico') + '</section>';
   }
 
   function pintarTopico() {
@@ -1070,11 +1406,12 @@
       return '<div id="tf-raiz">' + vitrineForumHTML() + '</div>';
     }
     if (id) {
-      topicoAtual = { id: id, dados: null, carregando: true, erro: '' };
+      topicoAtual = { id: id, dados: null, carregando: true, erro: '',
+        aba: 'principal' };
       var htmlTopico = '<div id="tf-raiz">' +
         cabeca('Fórum', 'forum', 'Abrindo o tópico…') +
         carregandoHTML('Carregando o tópico…') + '</div>';
-      setTimeout(function () { carregarTopico(g, id); }, 0);
+      setTimeout(function () { carregarTopico(g, id); carregarSocial(g); }, 0);
       return htmlTopico;
     }
     forum.novoAberto = false;
@@ -1082,7 +1419,7 @@
     forum.carregando = true;
     forum.erro = '';
     var html = '<div id="tf-raiz">' + forumListaHTML() + '</div>';
-    setTimeout(function () { carregarForum(g); }, 0);
+    setTimeout(function () { carregarForum(g); carregarSocial(g); }, 0);
     return html;
   }
 
@@ -1193,6 +1530,14 @@
   async function acaoForum(b) {
     var acao = b.dataset.tf;
     var g = geracao;
+    if (acao === 'perfil') { abrirPerfil(b.dataset.id); return; }
+    if (acao === 'perfil-fechar') { fecharPerfil(); return; }
+    if (acao.indexOf('amigo-') === 0) { acaoAmizade(b); return; }
+    if (acao === 'aba-social') {
+      if (naRota('forum')) { forum.aba = b.dataset.aba; pintarForumLista(); }
+      else { topicoAtual.aba = b.dataset.aba; pintarTopico(); }
+      return;
+    }
     if (acao === 'categoria') {
       forum.categoria = b.dataset.id || '';
       forum.novoAberto = false;
@@ -1324,7 +1669,32 @@
       }
     });
 
+    var buscaMembroTimer = null;
     document.addEventListener('input', function (e) {
+      var buscaMembro = e.target.closest &&
+        e.target.closest('[data-tf-busca-membro]');
+      if (buscaMembro) {
+        var termo = buscaMembro.value.trim();
+        clearTimeout(buscaMembroTimer);
+        buscaMembroTimer = setTimeout(async function () {
+          var caixa = document.getElementById('tf-busca-resultado');
+          if (!caixa || !ctx) return;
+          if (termo.length < 2) { caixa.innerHTML = ''; return; }
+          try {
+            var r = await ctx.api('forumBuscarMembros', { termo: termo });
+            var membros = (r && r.membros) || [];
+            caixa.innerHTML = membros.length
+              ? membros.map(function (p) {
+                  return pessoaLinhaHTML(p, '');
+                }).join('')
+              : '<p class="cinza peq">Nenhum aluno com esse nome.</p>';
+          } catch (erro) {
+            caixa.innerHTML = '<p class="cinza peq">' +
+              esc(erroMsg(erro, 'Não deu pra buscar agora.')) + '</p>';
+          }
+        }, 350);
+        return;
+      }
       var campo = e.target.closest &&
         e.target.closest('[data-tf-busca-edital]');
       if (!campo) return;
@@ -1355,7 +1725,40 @@
       if (nenhum) nenhum.hidden = visiveis > 0;
     });
 
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') fecharPerfil();
+    });
+
     document.addEventListener('change', async function (e) {
+      var priv = e.target.closest &&
+        e.target.closest('[data-tf-change="privacidade"]');
+      if (priv && ctx) {
+        var campoPriv = priv.dataset.campo;
+        var valor = !!priv.checked;
+        priv.disabled = true;
+        try {
+          var pedido = {};
+          pedido[campoPriv] = valor;
+          var rPriv = await ctx.api('forumPrivacidade', pedido);
+          if (social.dados && social.dados.eu) {
+            social.dados.eu.mostrarProgresso = !!rPriv.mostrarProgresso;
+            social.dados.eu.mostrarPresenca = !!rPriv.mostrarPresenca;
+          }
+          avisar(valor
+            ? (campoPriv === 'mostrarProgresso'
+                ? 'Seu progresso agora aparece no seu perfil.'
+                : 'Você agora aparece como online.')
+            : (campoPriv === 'mostrarProgresso'
+                ? 'Progresso oculto. Ninguém vê, nem amigos.'
+                : 'Você não aparece mais como online.'));
+        } catch (erroPriv) {
+          priv.checked = !valor;
+          avisar(erroMsg(erroPriv, 'Não deu pra salvar agora.'));
+        } finally {
+          priv.disabled = false;
+        }
+        return;
+      }
       var s = e.target.closest && e.target.closest('[data-tf-change="curso"]');
       if (!s || !ctx) return;
       var concurso = s.value;
@@ -1438,9 +1841,13 @@
       vitrineForumHTML: vitrineForumHTML,
       forumListaHTML: forumListaHTML,
       forumTopicoHTML: forumTopicoHTML,
+      sidebarHTML: sidebarHTML,
+      perfilHTML: perfilHTML,
+      pessoaLinhaHTML: pessoaLinhaHTML,
       tempo: tempo,
       _estado: function () {
-        return { trilha: trilha, forum: forum, topicoAtual: topicoAtual };
+        return { trilha: trilha, forum: forum, topicoAtual: topicoAtual,
+          social: social };
       },
     },
   };

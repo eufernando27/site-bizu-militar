@@ -418,6 +418,15 @@ async function api(acao, corpo = {}) {
     if (acao === 'forumDenunciar') return rpcNome('forum_denunciar', { p_topico: corpo.topico ?? null, p_resposta: corpo.resposta ?? null, p_motivo: corpo.motivo || '' });
     if (acao === 'forumRemover') return rpcNome('forum_remover', { p_topico: corpo.topico ?? null, p_resposta: corpo.resposta ?? null });
     if (acao === 'forumDenunciasAdmin') return rpcNome('forum_denuncias_admin', {});
+    // Forum social (migration-forum-social.sql): sidebar, amigos e
+    // perfil publico; progresso/presenca so com opt-in do dono.
+    if (acao === 'forumSocial') return rpcNome('forum_social', {});
+    if (acao === 'forumPerfil') return rpcNome('forum_perfil', { p_usuario: corpo.usuario });
+    if (acao === 'forumBuscarMembros') return rpcNome('forum_buscar_membros', { p_termo: corpo.termo || '' });
+    if (acao === 'forumAmigoPedir') return rpcNome('forum_amigo_pedir', { p_usuario: corpo.usuario });
+    if (acao === 'forumAmigoResponder') return rpcNome('forum_amigo_responder', { p_usuario: corpo.usuario, p_aceitar: !!corpo.aceitar });
+    if (acao === 'forumAmigoRemover') return rpcNome('forum_amigo_remover', { p_usuario: corpo.usuario });
+    if (acao === 'forumPrivacidade') return rpcNome('forum_privacidade', { p_mostrar_progresso: corpo.mostrarProgresso ?? null, p_mostrar_presenca: corpo.mostrarPresenca ?? null });
     return rpc(acao, corpo);
   } catch (e) {
     if (e instanceof Error) throw e;
