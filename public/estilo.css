@@ -1337,3 +1337,10 @@ code{background:var(--fundo);padding:3px 8px;border-radius:6px;overflow-wrap:any
   .tf-social-expandir-seta{margin-left:auto;transform:rotate(90deg)}
   .tf-social-selo{position:static}
 }
+
+/* Prévia do e-mail em massa (aba E-mails do painel) */
+.email-previa{max-width:600px;border:1px solid var(--linha,#ddd);border-radius:16px;overflow:hidden;background:#fff}
+.email-previa-topo{background:#111;color:#fff;text-align:center;padding:16px}
+.email-previa-topo b{display:block;font-size:19px}
+.email-previa-topo span{color:#ffd400;font-size:12px}
+.email-previa-corpo{padding:20px 22px;line-height:1.55}

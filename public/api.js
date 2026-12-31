@@ -449,6 +449,18 @@ async function api(acao, corpo = {}) {
     if (acao === 'adminNovidadeAtiva') return rpcNome('admin_novidade_ativa', { p_id: corpo.id, p_ativa: !!corpo.ativa });
     if (acao === 'adminNovidadeMover') return rpcNome('admin_novidade_mover', { p_id: corpo.id, p_direcao: corpo.direcao || 1 });
     if (acao === 'adminNovidadeApagar') return rpcNome('admin_novidade_apagar', { p_id: corpo.id });
+    // E-mail pra todos (migration-email-massa.sql + função email-massa):
+    // rascunhos/contagens por RPC; teste e envio pela Edge Function,
+    // que confere admin e guarda a chave do provedor no servidor.
+    if (acao === 'adminEmailResumo') return rpcNome('admin_email_resumo', {});
+    if (acao === 'adminEmailSalvar') return rpcNome('admin_email_salvar',
+      { p_id: corpo.id || null, p_assunto: corpo.assunto || '', p_corpo: corpo.corpo || '' });
+    if (acao === 'adminEmailApagar') return rpcNome('admin_email_apagar', { p_id: corpo.id });
+    if (acao === 'adminEmailStatus') return invocar('email-massa', { acao: 'status' });
+    if (acao === 'adminEmailTeste') return invocar('email-massa',
+      { acao: 'teste', assunto: corpo.assunto || '', corpo: corpo.corpo || '' });
+    if (acao === 'adminEmailEnviar') return invocar('email-massa',
+      { acao: 'enviar', campanhaId: corpo.campanhaId });
     return rpc(acao, corpo);
   } catch (e) {
     if (e instanceof Error) throw e;

@@ -39,6 +39,7 @@
     ['concursos', 'Editais'],
     ['noticias', 'Notícias'],
     ['novidades', 'Novidades'],
+    ['emails', 'E-mails'],
     ['alunos', 'Usuários'],
     ['visitas', 'Visitas e IPs'],
     ['ranking', 'Ranking anti-fraude'],
