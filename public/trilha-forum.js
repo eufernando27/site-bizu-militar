@@ -742,7 +742,59 @@
     erro: '', temMais: false, carregandoAntigas: false, citando: null,
     enviando: false, sincronizadoEm: null, timer: null,
     consultando: false, novasPendentes: 0,
+    // presença no grupo: online = quem está com o chat aberto e
+    // ligou "Aparecer como online" (servidor filtra); avisos =
+    // "Fulano entrou no grupo" desta sessão, fora do histórico
+    online: [], euVisivel: null, avisos: [],
   };
+  /* Som de entrada: gerado no navegador (WebAudio), sem arquivo.
+     Navegador só deixa tocar depois de interação na página, então
+     o contexto nasce/resume no primeiro clique/tecla. Preferência
+     fica no aparelho. */
+  var chatSom = { ligado: true, contexto: null };
+  try {
+    if (typeof localStorage !== 'undefined' &&
+        localStorage.getItem('bizu-chat-som') === '0') {
+      chatSom.ligado = false;
+    }
+  } catch (e) { /* aparelho sem storage: som ligado */ }
+  function destravarChatSom() {
+    try {
+      var AC = typeof window !== 'undefined' &&
+        (window.AudioContext || window.webkitAudioContext);
+      if (!AC) return;
+      if (!chatSom.contexto) chatSom.contexto = new AC();
+      if (chatSom.contexto.state === 'suspended') {
+        chatSom.contexto.resume();
+      }
+    } catch (e) { /* sem som, o aviso na tela continua */ }
+  }
+  if (typeof document !== 'undefined' &&
+      document.addEventListener) {
+    document.addEventListener('pointerdown', destravarChatSom);
+    document.addEventListener('keydown', destravarChatSom);
+  }
+  function tocarChatEntrada() {
+    if (!chatSom.ligado || !chatSom.contexto ||
+        chatSom.contexto.state !== 'running') return;
+    try {
+      var ac = chatSom.contexto;
+      var t = ac.currentTime;
+      [880, 1318.5].forEach(function (freq, i) {
+        var osc = ac.createOscillator();
+        var ganho = ac.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        ganho.gain.setValueAtTime(0.0001, t + i * 0.12);
+        ganho.gain.exponentialRampToValueAtTime(0.12, t + i * 0.12 + 0.02);
+        ganho.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.12 + 0.22);
+        osc.connect(ganho);
+        ganho.connect(ac.destination);
+        osc.start(t + i * 0.12);
+        osc.stop(t + i * 0.12 + 0.25);
+      });
+    } catch (e) { /* idem */ }
+  }
   var topicoAtual = { id: null, dados: null, carregando: false, erro: '',
     aba: 'principal' };
   /* ---- Fórum social: sidebar, amigos, perfil público ----
@@ -1579,14 +1631,16 @@
         '<span class="tf-chat-meta">' + esc(horaChat(m.criadoEm)) +
         acoes + '</span></div></div>';
     }
+    // nome + avatar clicável em TODA bolha de colega (pedido do
+    // Fernando): nunca fica dúvida de quem mandou, mesmo em
+    // mensagens seguidas da mesma pessoa
     return '<div class="tf-chat-linha' + (agrupada ? ' agrupada' : '') +
-      '">' + (agrupada ? '<span class="tf-chat-avatar-vazio"></span>'
-        : autorBotaoHTML(m.autor, m.autorFoto, m.autorId, false)) +
+      '">' + autorBotaoHTML(m.autor, m.autorFoto, m.autorId, false) +
       '<div class="tf-chat-bolha">' +
-      (agrupada ? '' : '<span class="tf-chat-autor">' +
-        autorNomeHTML(m.autor, m.autorId, false) +
-        (m.pro ? ' <span class="selo preto">Pro</span>' : '') +
-        '</span>') +
+      '<span class="tf-chat-autor">' +
+      autorNomeHTML(m.autor, m.autorId, false) +
+      (m.pro ? ' <span class="selo preto">Pro</span>' : '') +
+      '</span>' +
       chatCitacaoHTML(m.citacao) +
       '<span class="tf-chat-texto">' + esc(m.texto) + '</span>' +
       '<span class="tf-chat-meta">' + esc(horaChat(m.criadoEm)) +
@@ -1610,22 +1664,59 @@
         (chat.carregandoAntigas ? 'Carregando…'
           : 'Carregar mensagens antigas') + '</button></div>'
       : '';
-    if (!chat.mensagens.length) {
+    if (!chat.mensagens.length && !chat.avisos.length) {
       return html + '<div class="vazio"><h3>O grupo tá quieto…</h3>' +
         '<p class="cinza">Manda a primeira mensagem: um salve, um bizu ' +
         'ou como tá o estudo hoje. 💀</p></div>';
     }
     var diaAnterior = '';
-    chat.mensagens.forEach(function (m, i) {
-      var dia = chaveDiaChat(m.criadoEm);
+    var anterior = null;
+    // mensagens + avisos de entrada, na ordem do relógio
+    var itens = chat.mensagens.map(function (m) {
+      return { em: Number(m.criadoEm) || 0, msg: m };
+    }).concat(chat.avisos.map(function (a) {
+      return { em: Number(a.em) || 0, aviso: a };
+    })).sort(function (a, b) { return a.em - b.em; });
+    itens.forEach(function (item) {
+      var dia = chaveDiaChat(item.em);
       if (dia !== diaAnterior) {
         html += '<div class="tf-chat-dia"><span>' +
-          esc(rotuloDiaChat(m.criadoEm)) + '</span></div>';
+          esc(rotuloDiaChat(item.em)) + '</span></div>';
         diaAnterior = dia;
+        anterior = null;
       }
-      html += chatMensagemHTML(m, i ? chat.mensagens[i - 1] : null);
+      if (item.aviso) {
+        html += '<div class="tf-chat-entrada" role="status"><span>' +
+          '<i class="tf-chat-ponto" aria-hidden="true"></i>' +
+          '<b>' + esc(item.aviso.nome) + '</b> entrou no grupo · ' +
+          esc(horaChat(item.aviso.em)) + '</span></div>';
+        return;
+      }
+      html += chatMensagemHTML(item.msg, anterior);
+      anterior = item.msg;
     });
     return html;
+  }
+  function chatOnlineHTML() {
+    var online = chat.online || [];
+    if (!chat.carregado && !online.length) {
+      return 'Bate-papo geral dos alunos · respeito sempre';
+    }
+    var nomes = online.map(function (p) {
+      return p.eu ? 'você' : p.nome;
+    });
+    var resumo = nomes.slice(0, 3).join(', ') +
+      (nomes.length > 3 ? ' e +' + (nomes.length - 3) : '');
+    var linha = '<i class="tf-chat-ponto" aria-hidden="true"></i>' +
+      (online.length
+        ? n1(online.length, 'online agora', 'online agora') +
+          (resumo ? ' · ' + esc(resumo) : '')
+        : 'Ninguém visível online agora');
+    if (chat.euVisivel === false) {
+      linha += ' · <span class="tf-chat-oculto">você está oculto ' +
+        '(ligue “Aparecer como online” na Comunidade)</span>';
+    }
+    return linha;
   }
   function chatCitandoHTML() {
     if (!chat.citando) return '';
@@ -1646,8 +1737,15 @@
       '<div class="tf-chat-cabeca">' +
       '<span class="tf-chat-grupo-icone">' + ic('forum', 22) + '</span>' +
       '<span class="tf-chat-grupo-nome"><b>Grupo Bizu Militar</b>' +
-      '<small>Bate-papo geral dos alunos · respeito sempre</small>' +
-      '</span></div>' +
+      '<small id="tf-chat-online">' + chatOnlineHTML() + '</small>' +
+      '</span>' +
+      '<button class="liso mini tf-chat-som" data-tf="chat-som" ' +
+      'aria-pressed="' + chatSom.ligado + '" title="' +
+      (chatSom.ligado ? 'Desligar o som de quem entra'
+        : 'Ligar o som de quem entra') + '" aria-label="' +
+      (chatSom.ligado ? 'Desligar o som de quem entra no grupo'
+        : 'Ligar o som de quem entra no grupo') + '">' +
+      (chatSom.ligado ? '🔊' : '🔇') + '</button></div>' +
       '<div class="tf-chat-mensagens" id="tf-chat-mensagens" ' +
       'aria-live="polite">' + chatListaHTML() + '</div>' +
       '<div id="tf-chat-descer">' + chatDescerHTML() + '</div>' +
@@ -1715,6 +1813,44 @@
     return chat.mensagens.length
       ? chat.mensagens[chat.mensagens.length - 1].id : null;
   }
+  function pintarChatOnline() {
+    if (typeof document === 'undefined') return;
+    var el = document.getElementById('tf-chat-online');
+    if (el) el.innerHTML = chatOnlineHTML();
+  }
+  /* Presença que veio na resposta do listar/polling: atualiza o
+     cabeçalho e, pra quem entrou desde a última sincronização,
+     aviso discreto na conversa + som (se ligado). Quem ocultou a
+     presença nem chega aqui — o servidor filtra. */
+  function aplicarChatPresenca(r) {
+    var p = r && r.presenca;
+    if (!p) return false;
+    chat.online = p.online || [];
+    chat.euVisivel = p.euVisivel;
+    pintarChatOnline();
+    var novos = (p.entraram || []).filter(function (e) {
+      return e && e.id && !chat.avisos.some(function (a) {
+        return a.id === e.id && a.em === e.entrouEm;
+      });
+    });
+    if (!novos.length) return false;
+    novos.forEach(function (e) {
+      chat.avisos.push({ id: e.id, nome: e.nome, em: e.entrouEm });
+    });
+    if (chat.avisos.length > 30) {
+      chat.avisos = chat.avisos.slice(-30);
+    }
+    tocarChatEntrada();
+    return true;
+  }
+  function sairChatPresenca() {
+    if (!ctx || !chat.carregado) return;
+    // fire-and-forget: sem isso, some da lista em ~15s do mesmo jeito
+    try {
+      var p = ctx.api('forumChatSair', {});
+      if (p && p.catch) p.catch(function () {});
+    } catch (e) { /* idem */ }
+  }
   function pararChatPolling() {
     if (chat.timer) { clearInterval(chat.timer); chat.timer = null; }
   }
@@ -1760,8 +1896,16 @@
         mudou = true;
         if (!noFim) chat.novasPendentes += qtd;
       }
+      if (aplicarChatPresenca(r)) {
+        mudou = true;
+        if (!noFim && !qtd) {
+          // aviso de entrada não empurra quem tá lendo o histórico
+          pintarChatLista({ rolar: 'manter' });
+          mudou = false;
+        }
+      }
       if (mudou) {
-        pintarChatLista({ rolar: qtd && noFim ? 'fim' : null });
+        pintarChatLista({ rolar: noFim ? 'fim' : null });
         pintarChatDescer();
       }
     } catch (e) {
@@ -1785,7 +1929,7 @@
         carregado: false, erro: '', temMais: false,
         carregandoAntigas: false, citando: null, enviando: false,
         sincronizadoEm: null, timer: null, consultando: false,
-        novasPendentes: 0 };
+        novasPendentes: 0, online: [], euVisivel: null, avisos: [] };
     }
     if (chat.carregado) {
       pintarChatLista({ rolar: 'fim' });
@@ -1806,6 +1950,7 @@
       chat.temMais = !!(r && r.temMais);
       chat.sincronizadoEm = (r && r.servidorEm) || null;
       chat.carregado = true;
+      aplicarChatPresenca(r);
       pintarChatLista({ rolar: 'fim' });
       iniciarChatPolling();
     } catch (e) {
@@ -1849,6 +1994,7 @@
     }
     if (id) {
       pararChatPolling();
+      sairChatPresenca();
       topicoAtual = { id: id, dados: null, carregando: true, erro: '',
         aba: 'principal' };
       var htmlTopico = '<div id="tf-raiz">' +
@@ -1994,7 +2140,23 @@
       forum.categoriasAberto = false;
       pintarForumLista();
       if (forum.modo === 'chat') carregarChat(g);
-      else pararChatPolling();
+      else { pararChatPolling(); sairChatPresenca(); }
+      return;
+    }
+    if (acao === 'chat-som') {
+      chatSom.ligado = !chatSom.ligado;
+      try {
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem('bizu-chat-som',
+            chatSom.ligado ? '1' : '0');
+        }
+      } catch (e) { /* preferência só nesta sessão */ }
+      if (chatSom.ligado) { destravarChatSom(); tocarChatEntrada(); }
+      b.textContent = chatSom.ligado ? '🔊' : '🔇';
+      b.setAttribute('aria-pressed', String(chatSom.ligado));
+      avisar(chatSom.ligado
+        ? 'Som ligado: você ouve quando alguém entra no grupo.'
+        : 'Som desligado. O aviso de quem entra continua na tela.');
       return;
     }
     if (acao === 'chat-retry') {
@@ -2460,6 +2622,8 @@
       categoriasHTML: categoriasHTML,
       chatHTML: chatHTML,
       chatListaHTML: chatListaHTML,
+      chatOnlineHTML: chatOnlineHTML,
+      aplicarChatPresenca: aplicarChatPresenca,
       chatMensagemHTML: chatMensagemHTML,
       modoForumHTML: modoForumHTML,
       mesclarChat: mesclarChat,

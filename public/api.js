@@ -434,6 +434,10 @@ async function api(acao, corpo = {}) {
     if (acao === 'forumChatNovas') return rpcNome('forum_chat_novas', { p_depois: corpo.depois ?? null, p_apagadas_desde: corpo.apagadasDesde ?? null });
     if (acao === 'forumChatEnviar') return rpcNome('forum_chat_enviar', { p_texto: corpo.texto || '', p_responde_a: corpo.respondeA ?? null });
     if (acao === 'forumChatApagar') return rpcNome('forum_chat_apagar', { p_id: corpo.id });
+    // Presença no grupo (migration-forum-chat-presenca.sql): heartbeat
+    // anda no listar/novas; sair só envelhece o visto. Só aparece quem
+    // ligou "Aparecer como online".
+    if (acao === 'forumChatSair') return rpcNome('forum_chat_sair', {});
     // Novidades do site na home (migration-novidades-site.sql): leitura
     // pública só das ativas; escrever/editar só admin, conferido no servidor.
     if (acao === 'novidadesListar') return rpcNome('novidades_listar', {});
