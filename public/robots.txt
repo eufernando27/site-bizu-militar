@@ -1,56 +1,124 @@
+# Bizu Militar — buscadores e IAs bem-vindos
 User-agent: *
 Allow: /
 Disallow: /admin
 Disallow: /admin.html
+Disallow: /cartao.html
 
-User-agent: GPTBot
+# Buscadores
+User-agent: Googlebot
 Allow: /
 Disallow: /admin
 Disallow: /admin.html
+Disallow: /cartao.html
 
+User-agent: Bingbot
+Allow: /
+Disallow: /admin
+Disallow: /admin.html
+Disallow: /cartao.html
+
+User-agent: Googlebot-News
+Allow: /noticias/
+
+# Crawlers de IA (busca e respostas com fonte)
 User-agent: OAI-SearchBot
 Allow: /
 Disallow: /admin
 Disallow: /admin.html
+Disallow: /cartao.html
 
 User-agent: ChatGPT-User
 Allow: /
 Disallow: /admin
 Disallow: /admin.html
+Disallow: /cartao.html
 
-User-agent: ClaudeBot
+User-agent: GPTBot
 Allow: /
 Disallow: /admin
 Disallow: /admin.html
+Disallow: /cartao.html
 
 User-agent: Claude-SearchBot
 Allow: /
 Disallow: /admin
 Disallow: /admin.html
+Disallow: /cartao.html
+
+User-agent: Claude-User
+Allow: /
+Disallow: /admin
+Disallow: /admin.html
+Disallow: /cartao.html
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /admin
+Disallow: /admin.html
+Disallow: /cartao.html
+
+User-agent: anthropic-ai
+Allow: /
+Disallow: /admin
+Disallow: /admin.html
+Disallow: /cartao.html
 
 User-agent: PerplexityBot
 Allow: /
 Disallow: /admin
 Disallow: /admin.html
+Disallow: /cartao.html
+
+User-agent: Perplexity-User
+Allow: /
+Disallow: /admin
+Disallow: /admin.html
+Disallow: /cartao.html
 
 User-agent: Google-Extended
 Allow: /
 Disallow: /admin
 Disallow: /admin.html
+Disallow: /cartao.html
 
 User-agent: Meta-ExternalAgent
 Allow: /
 Disallow: /admin
 Disallow: /admin.html
+Disallow: /cartao.html
+
+User-agent: Meta-ExternalFetcher
+Allow: /
+Disallow: /admin
+Disallow: /admin.html
+Disallow: /cartao.html
 
 User-agent: Applebot-Extended
 Allow: /
 Disallow: /admin
 Disallow: /admin.html
+Disallow: /cartao.html
+
+User-agent: DuckAssistBot
+Allow: /
+Disallow: /admin
+Disallow: /admin.html
+Disallow: /cartao.html
 
 User-agent: CCBot
 Allow: /
 Disallow: /admin
 Disallow: /admin.html
+Disallow: /cartao.html
+
+User-agent: cohere-ai
+Allow: /
+Disallow: /admin
+Disallow: /admin.html
+Disallow: /cartao.html
+
+User-agent: Amazonbot
+Allow: /
 
 Sitemap: https://www.bizumilitar.com/sitemap.xml
