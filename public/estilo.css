@@ -1159,3 +1159,78 @@ code{background:var(--fundo);padding:3px 8px;border-radius:6px;overflow-wrap:any
   .tf-social-grade[data-aba="comunidade"] .tf-social-main{display:none}
 }
 .tf-social-grade:not(:has(.tf-social)){grid-template-columns:minmax(0,1fr)}
+
+/* Fórum enxuto (pedido do Fernando, print dos 37 chips): categorias em
+   lista oculta pesquisável numa linha só + caixinhas de usuário da
+   lateral singelas. Sobrescreve o bloco social acima sem mexer no
+   resto do site. */
+.tf-forum-pilha{gap:12px}
+.tf-forum-barra{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.tf-forum-acoes{margin-left:auto;gap:8px}
+.tf-forum-acoes button{min-height:42px}
+.tf-categoria-seletor{position:relative;flex:1 1 280px;max-width:460px;min-width:min(280px,100%)}
+.tf-categoria-bt{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:6px 12px;background:var(--papel);border:1.5px solid var(--linha);border-radius:12px;cursor:pointer;font:inherit;color:inherit;text-align:left}
+.tf-categoria-bt:hover{border-color:var(--tinta)}
+.tf-categoria-rotulo{flex:none;font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--cinza)}
+.tf-categoria-atual{flex:1;min-width:0;display:flex;align-items:baseline;gap:8px}
+.tf-categoria-atual b{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tf-categoria-atual small{flex:none;color:var(--cinza);font-size:12.5px;white-space:nowrap}
+.tf-categoria-seta{flex:none;color:var(--cinza);font-size:15px;line-height:1}
+.tf-categoria-bt[aria-expanded=true] .tf-categoria-seta{transform:rotate(180deg)}
+.tf-categoria-painel{position:absolute;top:calc(100% + 6px);left:0;z-index:40;width:min(430px,calc(100vw - 32px));background:var(--papel);border:1.5px solid var(--tinta);border-radius:14px;box-shadow:0 14px 34px rgba(20,18,10,.22);overflow:hidden}
+.tf-categoria-busca{display:grid;gap:4px;padding:10px 12px 8px;border-bottom:1.5px solid var(--linha);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--cinza)}
+.tf-categoria-busca input{min-height:40px;font-size:15px}
+.tf-categoria-lista{max-height:min(330px,52vh);overflow-y:auto;padding:5px}
+.tf-categoria-grupo{margin:7px 10px 3px;font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--cinza)}
+.tf-categoria-opcao{display:flex;align-items:center;gap:8px;width:100%;min-height:38px;padding:5px 10px;background:none;border:0;border-radius:9px;cursor:pointer;font:inherit;color:inherit;text-align:left}
+.tf-categoria-opcao:hover,.tf-categoria-opcao:focus-visible{background:var(--amarelo-claro)}
+.tf-categoria-opcao[hidden]{display:none}
+.tf-categoria-nome{flex:1;min-width:0;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tf-categoria-opcao small{flex:none;color:var(--cinza);font-size:12.5px;font-variant-numeric:tabular-nums}
+.tf-categoria-sel{background:var(--amarelo-claro);font-weight:700}
+.tf-categoria-check{flex:none;color:var(--certo);font-weight:800}
+/* lateral/comunidade singela: avatar menor, uma linha por pessoa,
+   ações discretas, meu cartão sem caixinhas de números */
+.tf-social-grade{grid-template-columns:minmax(0,1fr) 300px;gap:18px}
+.tf-social{gap:10px}
+.tf-social-secao{gap:4px;padding:10px 12px;border-radius:12px}
+.tf-social-secao h3{font-size:12.5px;margin-bottom:2px}
+.tf-pessoa{gap:6px;padding:2px 0;min-height:36px}
+.tf-pessoa-quem{gap:8px;padding:2px 4px;border-radius:8px}
+.tf-social .avatar.pequena{width:28px;height:28px;font-size:12px}
+.tf-online{width:9px;height:9px;border-width:1.5px}
+.tf-pessoa-nome{line-height:1.15}
+.tf-pessoa-linha{display:flex;align-items:center;gap:6px;min-width:0}
+.tf-pessoa-linha b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tf-pessoa-linha .selo{font-size:10px;padding:0 5px}
+.tf-pessoa-nome small{font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tf-pessoa-acoes{gap:2px;flex-wrap:nowrap}
+.tf-pessoa-acoes button{min-height:30px;padding:2px 8px;font-size:12.5px;font-weight:600;border-radius:8px;white-space:nowrap}
+.tf-pessoa-acoes .mini{border-color:var(--linha);background:var(--fundo);color:var(--cinza)}
+.tf-pessoa-acoes .sol{border-color:var(--tinta);background:var(--amarelo);color:var(--tinta)}
+.tf-pessoa-acoes .liso{border-color:transparent;background:none;color:var(--cinza)}
+.tf-pessoa-acoes .tf-apagar{color:var(--errado)}
+.tf-amigo-ok{font-size:12px}
+.tf-meu-cartao{box-shadow:3px 3px 0 var(--amarelo)}
+.tf-meus-numeros{display:flex;flex-wrap:wrap;gap:3px 7px;margin:4px 0 0;font-size:12.5px;color:var(--cinza)}
+.tf-meus-numeros b{color:var(--tinta);font-size:13.5px}
+.tf-meus-numeros i{font-style:normal;opacity:.6}
+.tf-privacidade{gap:5px;padding-top:8px;margin-top:4px}
+.tf-privacidade p{font-size:11.5px}
+.tf-interruptor{gap:8px;font-size:13px;font-weight:550}
+.tf-interruptor span{width:34px;height:20px}
+.tf-interruptor span::after{width:14px;height:14px}
+.tf-interruptor input:checked+span::after{left:17px}
+.tf-busca-membro{gap:3px;font-size:12.5px}
+.tf-busca-membro input{min-height:38px;font-size:14.5px}
+.tf-sugestoes-titulo{margin:5px 0 0;font-size:12px}
+@media(max-width:1024px){
+  .tf-social-grade{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:600px){
+  .tf-categoria-seletor{flex-basis:100%;max-width:none}
+  .tf-forum-acoes{margin-left:0}
+  .tf-forum-acoes .sol{flex:1}
+  .tf-categoria-painel{width:100%}
+  .tf-social-secao{padding:9px 10px}
+}

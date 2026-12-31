@@ -5,10 +5,11 @@
    verticalizado ao lado com assunto feito riscado. Quem manda é o
    servidor (RPCs trilha_*): free/visitante nem chama a RPC de dados —
    vê só a vitrine com cadeado e CTA pro plano Pro.
-   Fórum: categorias em chips, tópicos, respostas, melhor resposta,
-   denúncia e remoção (autor/admin), denúncias pro admin. Busca ao vivo
-   (busca-lista.js) nos tópicos carregados (título/autor/categoria) e,
-   só quando há muitas categorias, nos chips. Visitante vê
+   Fórum: categorias numa lista oculta pesquisável (uma linha fechada,
+   sem comer a tela), tópicos, respostas, melhor resposta, denúncia e
+   remoção (autor/admin), denúncias pro admin. Busca ao vivo
+   (busca-lista.js) nos tópicos carregados (título/autor/categoria).
+   Visitante vê
    convite pra entrar/criar conta, sem chamar RPC. Todo texto de aluno
    passa por esc() — nada de HTML do usuário.
    Integração: app.js passa { S, api, esc, ic, n1, avisar, estudar, ir,
@@ -728,6 +729,7 @@
     carregando: false, erro: '', novoAberto: false,
     denunciasAberto: false, denuncias: null,
     denunciasCarregando: false, denunciasErro: '', aba: 'principal',
+    categoriasAberto: false,
   };
   var topicoAtual = { id: null, dados: null, carregando: false, erro: '',
     aba: 'principal' };
@@ -769,11 +771,13 @@
   function pessoaLinhaHTML(p, extra) {
     return '<div class="tf-pessoa">' +
       '<button class="tf-pessoa-quem" data-tf="perfil" data-id="' +
-      esc(p.id) + '" aria-label="Ver perfil de ' + esc(p.nome) + '">' +
+      esc(p.id) + '" aria-label="Ver perfil de ' + esc(p.nome) + '"' +
+      ' title="' + esc(p.nome + (extra ? ' · ' + extra : '')) + '">' +
       '<span class="tf-avatar-wrap">' + avatarHTML(p.nome, p.foto) +
       (p.online ? '<i class="tf-online" title="Online agora"></i>' : '') +
-      '</span><span class="tf-pessoa-nome"><b>' + esc(p.nome) + '</b>' +
-      (p.pro ? ' <span class="selo preto">Pro</span>' : '') +
+      '</span><span class="tf-pessoa-nome"><span class="tf-pessoa-linha">' +
+      '<b>' + esc(p.nome) + '</b>' +
+      (p.pro ? ' <span class="selo preto">Pro</span>' : '') + '</span>' +
       (extra ? '<small class="cinza">' + esc(extra) + '</small>' : '') +
       '</span></button>' +
       '<span class="tf-pessoa-acoes">' + acaoAmigoHTML(p) + '</span></div>';
@@ -785,7 +789,7 @@
       '</h3>' + corpo + '</section>';
   }
 
-  function numerosProgressoHTML(pr) {
+  function numerosProgressoHTML(pr, compacto) {
     if (!pr) return '';
     var itens = [
       [Number(pr.questoes) || 0, 'questões'],
@@ -795,6 +799,12 @@
     ];
     if (pr.rankingPosicao) {
       itens.push(['#' + pr.rankingPosicao, 'no ranking da semana']);
+    }
+    if (compacto) {
+      // lateral singela: uma linha de números, sem caixinhas
+      return '<p class="tf-meus-numeros">' + itens.map(function (i) {
+        return '<span><b>' + esc(i[0]) + '</b> ' + esc(i[1]) + '</span>';
+      }).join('<i aria-hidden="true">·</i>') + '</p>';
     }
     return '<div class="tf-perfil-numeros">' + itens.map(function (i) {
       return '<span><b>' + esc(i[0]) + '</b><small>' + esc(i[1]) +
@@ -827,7 +837,7 @@
       (eu.pedidosRecebidos
         ? ' · ' + n1(eu.pedidosRecebidos, 'pedido novo', 'pedidos novos')
         : '') + '</small></span></div>' +
-      numerosProgressoHTML(eu.progresso) +
+      numerosProgressoHTML(eu.progresso, true) +
       '<div class="tf-privacidade">' +
       '<label class="tf-interruptor"><input type="checkbox" ' +
       'data-tf-change="privacidade" data-campo="mostrarProgresso"' +
@@ -1085,40 +1095,139 @@
     return window.BizuBusca.campo(opcoes);
   }
 
-  function chipsHTML() {
-    var total = forum.categorias.reduce(function (s, c) {
-      return s + (Number(c.topicos) || 0);
-    }, 0);
-    var chip = function (id, nome, qtd) {
-      // só categoria de verdade entra na busca dos chips: o "Todas"
-      // fica sempre visível, como saída pra limpar o filtro
-      var buscavel = id !== '' && id != null;
-      return '<button class="chip' + (buscavel ? ' tf-chip-categoria' : '') +
-        '" data-tf="categoria" data-id="' + esc(id) + '"' +
-        (buscavel ? ' data-busca-texto="' + esc(nome) + '"' : '') +
-        ' aria-pressed="' + (String(forum.categoria) === String(id)) + '">' +
-        esc(nome) + ' <small>' + (Number(qtd) || 0) + '</small></button>';
-    };
-    return '<div class="tf-chips" id="tf-forum-categorias" role="group" ' +
-      'aria-label="Categorias do fórum">' +
-      chip('', 'Todas', total) +
-      forum.categorias.map(function (c) {
-        return chip(c.id, c.nome, c.topicos);
-      }).join('') + '</div>';
+  /* Categorias em lista oculta pesquisável: fechado é UMA linha
+     (categoria atual + contagem); aberto é lista compacta rolável
+     com busca. Todas/Dúvidas/Geral sempre no topo, concursos depois
+     na ordem do servidor. Nada de 37 chips comendo a tela. */
+  function categoriaEspecial(c) {
+    var n = semAcentoTf(c && c.nome);
+    return n.indexOf('duvidas') === 0 || n.indexOf('geral') === 0;
   }
-
-  // Pesquisar categoria só quando os chips viram uma lista longa
-  // (mais de 8 categorias quebram em várias linhas no celular);
-  // com poucas, o campo só inchava o fórum compacto.
-  function buscaCategoriasHTML() {
-    if (forum.categorias.length <= 8) return '';
-    return buscaListaHTML({
-      alvo: '#tf-forum-categorias',
-      rotulo: 'Pesquisar categoria',
-      placeholder: 'Ex.: Português, CFO',
-      singular: 'categoria', plural: 'categorias',
-      item: '.tf-chip-categoria',
+  function categoriasOrdenadas() {
+    var especiais = [], resto = [];
+    forum.categorias.forEach(function (c) {
+      (categoriaEspecial(c) ? especiais : resto).push(c);
     });
+    // Dúvidas antes de Geral, independente da ordem que vier
+    especiais.sort(function (a, b) {
+      return (semAcentoTf(a.nome).indexOf('duvidas') === 0 ? 0 : 1) -
+        (semAcentoTf(b.nome).indexOf('duvidas') === 0 ? 0 : 1);
+    });
+    return { especiais: especiais, resto: resto };
+  }
+  function buscaCategoriaTexto(c) {
+    var nome = semAcentoTf(c.nome);
+    // siglas que o aluno digita: PMES, PMSP, PMRJ, PMMG, PCES...
+    var siglas = nome
+      .replace(/espirito santo/g, 'es').replace(/sao paulo/g, 'sp')
+      .replace(/rio de janeiro/g, 'rj').replace(/minas gerais/g, 'mg')
+      .replace(/alagoas/g, 'al').replace(/pernambuco/g, 'pe')
+      .replace(/acre/g, 'ac');
+    var iniciais = nome.split(/[^a-z0-9]+/).filter(Boolean)
+      .map(function (w) { return w[0]; }).join('');
+    return [nome, siglas, iniciais, semAcentoTf(c.id),
+      nome.replace(/[^a-z0-9]/g, ''),
+      siglas.replace(/[^a-z0-9]/g, '')].join(' ');
+  }
+  function categoriasHTML() {
+    var total = forum.categorias.reduce(function (soma, c) {
+      return soma + (Number(c.topicos) || 0);
+    }, 0);
+    var atual = forum.categorias.filter(function (c) {
+      return String(c.id) === String(forum.categoria);
+    })[0];
+    var atualNome = !forum.categoria ? 'Todas'
+      : (atual ? atual.nome : 'Categoria selecionada');
+    var atualQtd = !forum.categoria ? total
+      : (atual ? Number(atual.topicos) || 0 : null);
+    var opcao = function (id, nome, qtd, busca) {
+      var sel = String(forum.categoria) === String(id);
+      return '<button type="button" class="tf-categoria-opcao' +
+        (sel ? ' tf-categoria-sel' : '') + '" role="option" ' +
+        'aria-selected="' + sel + '" data-tf="categoria" data-id="' +
+        esc(id) + '" data-busca-categoria-texto="' + esc(busca) + '">' +
+        '<span class="tf-categoria-nome">' + esc(nome) + '</span>' +
+        '<small>' + (Number(qtd) || 0) + '</small>' +
+        (sel ? '<span class="tf-categoria-check" aria-hidden="true">✓</span>'
+             : '') + '</button>';
+    };
+    var grupos = categoriasOrdenadas();
+    var lista = opcao('', 'Todas', total, 'todas todos') +
+      grupos.especiais.map(function (c) {
+        return opcao(c.id, c.nome, c.topicos, buscaCategoriaTexto(c));
+      }).join('') +
+      (grupos.resto.length
+        ? '<p class="tf-categoria-grupo" aria-hidden="true">Concursos</p>' +
+          grupos.resto.map(function (c) {
+            return opcao(c.id, c.nome, c.topicos, buscaCategoriaTexto(c));
+          }).join('')
+        : '');
+    return '<div class="tf-categoria-seletor">' +
+      '<button type="button" class="tf-categoria-bt" ' +
+      'data-tf="categorias" aria-haspopup="listbox" ' +
+      'aria-expanded="' + !!forum.categoriasAberto + '" ' +
+      'aria-controls="tf-forum-categorias" ' +
+      'aria-label="Categoria do fórum: ' + esc(atualNome) +
+      '. Toque para trocar">' +
+      '<span class="tf-categoria-rotulo">Categoria</span>' +
+      '<span class="tf-categoria-atual"><b>' + esc(atualNome) + '</b>' +
+      (atualQtd != null
+        ? '<small>' + n1(atualQtd, 'tópico', 'tópicos') + '</small>' : '') +
+      '</span><span class="tf-categoria-seta" aria-hidden="true">▾</span>' +
+      '</button>' +
+      (forum.categoriasAberto
+        ? '<div class="tf-categoria-painel" id="tf-forum-categorias">' +
+          '<label class="tf-categoria-busca"><span>Pesquisar categoria</span>' +
+          '<input type="search" data-tf-busca-categoria autocomplete="off" ' +
+          'placeholder="Ex.: CFO, PMES, Receita"></label>' +
+          '<div class="tf-categoria-lista" role="listbox" ' +
+          'aria-label="Categorias do fórum">' + lista +
+          '<p class="tf-categoria-nenhuma cinza peq" hidden>' +
+          'Nenhuma categoria com esse nome. Tente outra palavra.</p>' +
+          '</div></div>'
+        : '') +
+      '</div>';
+  }
+  function fecharCategorias(devolverFoco) {
+    if (!forum.categoriasAberto) return;
+    forum.categoriasAberto = false;
+    if (typeof document === 'undefined') return;
+    var painel = document.getElementById('tf-forum-categorias');
+    if (painel) painel.remove();
+    var bt = document.querySelector('.tf-categoria-bt');
+    if (bt) {
+      bt.setAttribute('aria-expanded', 'false');
+      if (devolverFoco && bt.focus) bt.focus();
+    }
+  }
+  function filtrarCategorias(campo) {
+    var painel = campo.closest('.tf-categoria-painel');
+    if (!painel) return;
+    var termos = semAcentoTf(campo.value).split(/[^a-z0-9]+/)
+      .filter(Boolean);
+    var visiveis = 0;
+    painel.querySelectorAll('.tf-categoria-opcao').forEach(function (op) {
+      var texto = op.getAttribute('data-busca-categoria-texto') || '';
+      var ok = termos.every(function (t) {
+        return texto.indexOf(t) >= 0;
+      });
+      op.hidden = !ok;
+      if (ok) visiveis++;
+    });
+    // o título "Concursos" só fica se algum concurso sobrou na busca
+    var grupo = painel.querySelector('.tf-categoria-grupo');
+    if (grupo) {
+      var algumConcurso = false;
+      var irmao = grupo.nextElementSibling;
+      while (irmao && !algumConcurso) {
+        if (irmao.classList.contains('tf-categoria-opcao') &&
+            !irmao.hidden) algumConcurso = true;
+        irmao = irmao.nextElementSibling;
+      }
+      grupo.hidden = !algumConcurso;
+    }
+    var nenhuma = painel.querySelector('.tf-categoria-nenhuma');
+    if (nenhuma) nenhuma.hidden = visiveis > 0;
   }
 
   function novoTopicoHTML() {
@@ -1211,18 +1320,16 @@
   }
 
   function forumListaHTML() {
-    var principal = '<div class="pilha" style="gap:18px">' +
-      // campo de categoria colado nos chips que ele filtra (wrapper
-      // evita somar o gap da pilha com a margem do próprio campo)
-      '<div>' + buscaCategoriasHTML() +
-      '<div class="linha entre">' + chipsHTML() +
-      '<div class="linha">' +
+    var principal = '<div class="pilha tf-forum-pilha">' +
+      // uma linha só: seletor de categoria + ações; tópicos logo abaixo
+      '<div class="tf-forum-barra">' + categoriasHTML() +
+      '<div class="linha tf-forum-acoes">' +
       (admin() ? '<button class="mini" data-tf="denuncias" aria-pressed="' +
         forum.denunciasAberto + '">' +
         (forum.denunciasAberto ? 'Fechar denúncias' : 'Ver denúncias') +
         '</button>' : '') +
       '<button class="sol" data-tf="novo-topico" aria-expanded="' +
-      forum.novoAberto + '">+ Novo tópico</button></div></div></div>' +
+      forum.novoAberto + '">+ Novo tópico</button></div></div>' +
       novoTopicoHTML() + denunciasHTML();
     if (forum.carregando) {
       principal += '<div class="vazio" role="status">' +
@@ -1538,8 +1645,18 @@
       else { topicoAtual.aba = b.dataset.aba; pintarTopico(); }
       return;
     }
+    if (acao === 'categorias') {
+      forum.categoriasAberto = !forum.categoriasAberto;
+      pintarForumLista();
+      if (forum.categoriasAberto && typeof document !== 'undefined') {
+        var buscaCat = document.querySelector('[data-tf-busca-categoria]');
+        if (buscaCat && buscaCat.focus) buscaCat.focus();
+      }
+      return;
+    }
     if (acao === 'categoria') {
       forum.categoria = b.dataset.id || '';
+      forum.categoriasAberto = false;
       forum.novoAberto = false;
       carregarForum(++geracao);
       return;
@@ -1658,6 +1775,11 @@
 
   if (typeof document !== 'undefined') {
     document.addEventListener('click', function (e) {
+      // clique fora do seletor fecha a lista de categorias
+      if (!(e.target.closest &&
+            e.target.closest('.tf-categoria-seletor'))) {
+        fecharCategorias(false);
+      }
       var b = e.target.closest && e.target.closest('[data-tf]');
       if (!b || b.disabled || !ctx) return;
       var acao = b.dataset.tf;
@@ -1671,6 +1793,9 @@
 
     var buscaMembroTimer = null;
     document.addEventListener('input', function (e) {
+      var buscaCategoria = e.target.closest &&
+        e.target.closest('[data-tf-busca-categoria]');
+      if (buscaCategoria) { filtrarCategorias(buscaCategoria); return; }
       var buscaMembro = e.target.closest &&
         e.target.closest('[data-tf-busca-membro]');
       if (buscaMembro) {
@@ -1726,7 +1851,28 @@
     });
 
     document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape') fecharPerfil();
+      if (e.key === 'Escape') {
+        if (forum.categoriasAberto) fecharCategorias(true);
+        fecharPerfil();
+        return;
+      }
+      // setas navegam a lista de categorias (busca → opções → opções)
+      if (!forum.categoriasAberto ||
+          (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
+      var painel = document.getElementById('tf-forum-categorias');
+      if (!painel || !painel.contains(e.target)) return;
+      var visiveis = Array.prototype.filter.call(
+        painel.querySelectorAll('.tf-categoria-opcao'),
+        function (op) { return !op.hidden; });
+      if (!visiveis.length) return;
+      e.preventDefault();
+      var atual = visiveis.indexOf(document.activeElement);
+      var prox = e.key === 'ArrowDown'
+        ? visiveis[Math.min(atual + 1, visiveis.length - 1)]
+        : (atual <= 0
+            ? painel.querySelector('[data-tf-busca-categoria]')
+            : visiveis[atual - 1]);
+      if (prox && prox.focus) prox.focus();
     });
 
     document.addEventListener('change', async function (e) {
@@ -1844,6 +1990,7 @@
       sidebarHTML: sidebarHTML,
       perfilHTML: perfilHTML,
       pessoaLinhaHTML: pessoaLinhaHTML,
+      categoriasHTML: categoriasHTML,
       tempo: tempo,
       _estado: function () {
         return { trilha: trilha, forum: forum, topicoAtual: topicoAtual,
