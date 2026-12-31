@@ -427,6 +427,24 @@ async function api(acao, corpo = {}) {
     if (acao === 'forumAmigoResponder') return rpcNome('forum_amigo_responder', { p_usuario: corpo.usuario, p_aceitar: !!corpo.aceitar });
     if (acao === 'forumAmigoRemover') return rpcNome('forum_amigo_remover', { p_usuario: corpo.usuario });
     if (acao === 'forumPrivacidade') return rpcNome('forum_privacidade', { p_mostrar_progresso: corpo.mostrarProgresso ?? null, p_mostrar_presenca: corpo.mostrarPresenca ?? null });
+    // Chat do grupo (migration-forum-chat.sql): polling curto, sem
+    // realtime (teto free de 200 conexoes); servidor confere login,
+    // anti-spam e autoria. So logado le/escreve.
+    if (acao === 'forumChatListar') return rpcNome('forum_chat_listar', { p_antes: corpo.antes ?? null, p_limite: corpo.limite ?? null });
+    if (acao === 'forumChatNovas') return rpcNome('forum_chat_novas', { p_depois: corpo.depois ?? null, p_apagadas_desde: corpo.apagadasDesde ?? null });
+    if (acao === 'forumChatEnviar') return rpcNome('forum_chat_enviar', { p_texto: corpo.texto || '', p_responde_a: corpo.respondeA ?? null });
+    if (acao === 'forumChatApagar') return rpcNome('forum_chat_apagar', { p_id: corpo.id });
+    // Novidades do site na home (migration-novidades-site.sql): leitura
+    // pública só das ativas; escrever/editar só admin, conferido no servidor.
+    if (acao === 'novidadesListar') return rpcNome('novidades_listar', {});
+    if (acao === 'adminNovidades') return rpcNome('admin_novidades_listar', {});
+    if (acao === 'adminNovidadeSalvar') return rpcNome('admin_novidade_salvar',
+      { p_id: corpo.id || null, p_titulo: corpo.titulo || '', p_texto: corpo.texto || '',
+        p_data: corpo.data || null, p_ativa: corpo.ativa !== false,
+        p_ordem: corpo.ordem ?? null });
+    if (acao === 'adminNovidadeAtiva') return rpcNome('admin_novidade_ativa', { p_id: corpo.id, p_ativa: !!corpo.ativa });
+    if (acao === 'adminNovidadeMover') return rpcNome('admin_novidade_mover', { p_id: corpo.id, p_direcao: corpo.direcao || 1 });
+    if (acao === 'adminNovidadeApagar') return rpcNome('admin_novidade_apagar', { p_id: corpo.id });
     return rpc(acao, corpo);
   } catch (e) {
     if (e instanceof Error) throw e;

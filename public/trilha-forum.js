@@ -9,6 +9,10 @@
    sem comer a tela), tópicos, respostas, melhor resposta, denúncia e
    remoção (autor/admin), denúncias pro admin. Busca ao vivo
    (busca-lista.js) nos tópicos carregados (título/autor/categoria).
+   Ao lado das dúvidas, aba Grupo Bizu Militar: bate-papo estilo
+   WhatsApp (bolhas, citar, apagar a própria; admin apaga qualquer
+   uma) com polling curto — sem Supabase Realtime, pra não comer o
+   teto free de 200 conexões simultâneas do projeto.
    Visitante vê
    convite pra entrar/criar conta, sem chamar RPC. Todo texto de aluno
    passa por esc() — nada de HTML do usuário.
@@ -729,7 +733,15 @@
     carregando: false, erro: '', novoAberto: false,
     denunciasAberto: false, denuncias: null,
     denunciasCarregando: false, denunciasErro: '', aba: 'principal',
-    categoriasAberto: false,
+    categoriasAberto: false, modo: 'duvidas', // 'duvidas' | 'chat'
+  };
+  /* Chat do grupo: mensagens em ordem crescente; polling de ~4s só
+     com a aba do chat aberta e visível (pausa fora da tela). */
+  var chat = {
+    dono: null, mensagens: [], carregando: false, carregado: false,
+    erro: '', temMais: false, carregandoAntigas: false, citando: null,
+    enviando: false, sincronizadoEm: null, timer: null,
+    consultando: false, novasPendentes: 0,
   };
   var topicoAtual = { id: null, dados: null, carregando: false, erro: '',
     aba: 'principal' };
@@ -1081,7 +1093,8 @@
       '<section class="faixa"><div class="vazio">' + ic('pessoa', 34) +
       '<h3>Entre pra participar do fórum</h3>' +
       '<p class="cinza">Com a conta grátis você abre tópicos, responde ' +
-      'os colegas e marca a melhor resposta das suas dúvidas.</p>' +
+      'os colegas, marca a melhor resposta das suas dúvidas e entra ' +
+      'no bate-papo do Grupo Bizu Militar.</p>' +
       '<div class="linha"><a class="bt sol" href="#cadastro">' +
       'Criar conta grátis</a><a class="bt" href="#entrar">' +
       'Já tenho conta</a></div></div></section>';
@@ -1320,7 +1333,17 @@
   }
 
   function forumListaHTML() {
-    var principal = '<div class="pilha tf-forum-pilha">' +
+    if (forum.modo === 'chat') {
+      return cabeca('Fórum', 'forum',
+        'Dúvida numa questão, bizu de prova, papo com quem estuda pro ' +
+        'mesmo concurso. Respeito sempre — quem ajuda, sobe junto.') +
+        '<section class="faixa">' +
+        gradeSocialHTML('<div class="pilha tf-forum-pilha">' +
+          modoForumHTML() + chatHTML() + '</div>',
+          forum.aba, 'Grupo') +
+        '</section>';
+    }
+    var principal = '<div class="pilha tf-forum-pilha">' + modoForumHTML() +
       // uma linha só: seletor de categoria + ações; tópicos logo abaixo
       '<div class="tf-forum-barra">' + categoriasHTML() +
       '<div class="linha tf-forum-acoes">' +
@@ -1368,7 +1391,8 @@
   async function carregarForum(g) {
     forum.carregando = true;
     forum.erro = '';
-    pintarForumLista();
+    // no modo chat não repinta: apagaria o texto digitado e a rolagem
+    if (forum.modo !== 'chat') pintarForumLista();
     try {
       var r = await ctx.api('forumListar',
         { categoria: forum.categoria || null });
@@ -1382,7 +1406,7 @@
     } finally {
       if (g === geracao) {
         forum.carregando = false;
-        if (naRota('forum')) pintarForumLista();
+        if (naRota('forum') && forum.modo !== 'chat') pintarForumLista();
       }
     }
   }
@@ -1505,14 +1529,326 @@
     }
   }
 
+  /* ---- Chat do grupo (Grupo Bizu Militar) ----
+     Bolhas estilo WhatsApp: minha à direita (amarela, identidade da
+     casa), dos colegas à esquerda com avatar/nome clicáveis pro
+     perfil. Polling curto em vez de realtime (teto free). Só
+     logado: visitante nem vê a aba (vitrine). */
+  function horaChat(ms) {
+    var d = new Date(Number(ms) || 0);
+    if (isNaN(d.getTime())) return '';
+    return d.toLocaleTimeString('pt-BR',
+      { hour: '2-digit', minute: '2-digit' });
+  }
+  function chaveDiaChat(ms) {
+    var d = new Date(Number(ms) || 0);
+    return isNaN(d.getTime()) ? '' :
+      d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate();
+  }
+  function rotuloDiaChat(ms) {
+    var hoje = chaveDiaChat(Date.now());
+    var ontem = chaveDiaChat(Date.now() - 86400000);
+    var chave = chaveDiaChat(ms);
+    if (chave === hoje) return 'Hoje';
+    if (chave === ontem) return 'Ontem';
+    return new Date(Number(ms) || 0).toLocaleDateString('pt-BR',
+      { day: '2-digit', month: 'long', year: 'numeric' });
+  }
+  function chatCitacaoHTML(c) {
+    if (!c) return '';
+    return '<span class="tf-chat-citacao"><b>' + esc(c.autor) +
+      '</b><span>' + (c.removida || !c.texto
+        ? '<i>Mensagem apagada</i>' : esc(c.texto)) + '</span></span>';
+  }
+  function chatMensagemHTML(m, anterior) {
+    var agrupada = anterior && anterior.autorId === m.autorId &&
+      chaveDiaChat(anterior.criadoEm) === chaveDiaChat(m.criadoEm) &&
+      (Number(m.criadoEm) - Number(anterior.criadoEm)) < 5 * 60000;
+    var acoes = '<span class="tf-chat-acoes">' +
+      '<button class="liso mini" data-tf="chat-responder" data-id="' +
+      esc(m.id) + '">Responder</button>' +
+      (m.meu || admin()
+        ? '<button class="liso mini tf-apagar" data-tf="chat-apagar" ' +
+          'data-id="' + esc(m.id) + '">Apagar</button>' : '') +
+      '</span>';
+    if (m.meu) {
+      return '<div class="tf-chat-linha minha' +
+        (agrupada ? ' agrupada' : '') + '">' +
+        '<div class="tf-chat-bolha minha">' + chatCitacaoHTML(m.citacao) +
+        '<span class="tf-chat-texto">' + esc(m.texto) + '</span>' +
+        '<span class="tf-chat-meta">' + esc(horaChat(m.criadoEm)) +
+        acoes + '</span></div></div>';
+    }
+    return '<div class="tf-chat-linha' + (agrupada ? ' agrupada' : '') +
+      '">' + (agrupada ? '<span class="tf-chat-avatar-vazio"></span>'
+        : autorBotaoHTML(m.autor, m.autorFoto, m.autorId, false)) +
+      '<div class="tf-chat-bolha">' +
+      (agrupada ? '' : '<span class="tf-chat-autor">' +
+        autorNomeHTML(m.autor, m.autorId, false) +
+        (m.pro ? ' <span class="selo preto">Pro</span>' : '') +
+        '</span>') +
+      chatCitacaoHTML(m.citacao) +
+      '<span class="tf-chat-texto">' + esc(m.texto) + '</span>' +
+      '<span class="tf-chat-meta">' + esc(horaChat(m.criadoEm)) +
+      acoes + '</span></div></div>';
+  }
+  function chatListaHTML() {
+    if (!chat.carregado && !chat.erro) {
+      return '<div class="vazio" role="status">' +
+        '<p class="tf-esperando"><i></i>Entrando no grupo…</p></div>';
+    }
+    if (chat.erro && !chat.carregado) {
+      return '<div class="vazio"><h3>Não deu pra abrir o grupo</h3>' +
+        '<p class="cinza">' + esc(chat.erro) + '</p>' +
+        '<button class="sol" data-tf="chat-retry">Tentar de novo</button>' +
+        '</div>';
+    }
+    var html = chat.temMais
+      ? '<div class="tf-chat-antigas"><button class="mini" ' +
+        'data-tf="chat-antigas"' +
+        (chat.carregandoAntigas ? ' disabled' : '') + '>' +
+        (chat.carregandoAntigas ? 'Carregando…'
+          : 'Carregar mensagens antigas') + '</button></div>'
+      : '';
+    if (!chat.mensagens.length) {
+      return html + '<div class="vazio"><h3>O grupo tá quieto…</h3>' +
+        '<p class="cinza">Manda a primeira mensagem: um salve, um bizu ' +
+        'ou como tá o estudo hoje. 💀</p></div>';
+    }
+    var diaAnterior = '';
+    chat.mensagens.forEach(function (m, i) {
+      var dia = chaveDiaChat(m.criadoEm);
+      if (dia !== diaAnterior) {
+        html += '<div class="tf-chat-dia"><span>' +
+          esc(rotuloDiaChat(m.criadoEm)) + '</span></div>';
+        diaAnterior = dia;
+      }
+      html += chatMensagemHTML(m, i ? chat.mensagens[i - 1] : null);
+    });
+    return html;
+  }
+  function chatCitandoHTML() {
+    if (!chat.citando) return '';
+    return '<div class="tf-chat-citando">' +
+      chatCitacaoHTML(chat.citando) +
+      '<button class="liso mini" data-tf="chat-citar-cancelar" ' +
+      'aria-label="Cancelar resposta">✕</button></div>';
+  }
+  function chatDescerHTML() {
+    if (!chat.novasPendentes) return '';
+    return '<button class="sol mini tf-chat-descer" ' +
+      'data-tf="chat-descer">↓ ' +
+      n1(chat.novasPendentes, 'mensagem nova', 'mensagens novas') +
+      '</button>';
+  }
+  function chatHTML() {
+    return '<div class="tf-chat" id="tf-chat">' +
+      '<div class="tf-chat-cabeca">' +
+      '<span class="tf-chat-grupo-icone">' + ic('forum', 22) + '</span>' +
+      '<span class="tf-chat-grupo-nome"><b>Grupo Bizu Militar</b>' +
+      '<small>Bate-papo geral dos alunos · respeito sempre</small>' +
+      '</span></div>' +
+      '<div class="tf-chat-mensagens" id="tf-chat-mensagens" ' +
+      'aria-live="polite">' + chatListaHTML() + '</div>' +
+      '<div id="tf-chat-descer">' + chatDescerHTML() + '</div>' +
+      '<div id="tf-chat-citando">' + chatCitandoHTML() + '</div>' +
+      '<form class="tf-chat-form" data-tf-form="chat-enviar">' +
+      '<label class="tf-chat-campo-rotulo">Mensagem' +
+      '<textarea name="texto" rows="1" maxlength="1000" ' +
+      'data-tf-chat-campo placeholder="Mensagem pro grupo…" ' +
+      'aria-label="Mensagem pro grupo"></textarea></label>' +
+      '<button class="sol tf-chat-enviar" type="submit" ' +
+      'aria-label="Enviar mensagem">➤</button>' +
+      '<p class="tf-erro" role="alert"></p></form></div>';
+  }
+  function modoForumHTML() {
+    return '<div class="tf-abas tf-abas-modo" role="tablist" ' +
+      'aria-label="Dúvidas ou grupo de bate-papo">' +
+      '<button role="tab" data-tf="forum-modo" data-modo="duvidas" ' +
+      'aria-selected="' + (forum.modo !== 'chat') + '">Dúvidas</button>' +
+      '<button role="tab" data-tf="forum-modo" data-modo="chat" ' +
+      'aria-selected="' + (forum.modo === 'chat') + '">' +
+      ic('forum', 15) + ' Grupo Bizu Militar</button></div>';
+  }
+  function chatPertoDoFim(caixa) {
+    return caixa.scrollHeight - caixa.scrollTop - caixa.clientHeight < 140;
+  }
+  function pintarChatLista(opcoes) {
+    opcoes = opcoes || {};
+    if (typeof document === 'undefined') return;
+    var caixa = document.getElementById('tf-chat-mensagens');
+    if (!caixa) return;
+    var alturaAntes = caixa.scrollHeight;
+    var topoAntes = caixa.scrollTop;
+    caixa.innerHTML = chatListaHTML();
+    if (opcoes.rolar === 'fim') {
+      caixa.scrollTop = caixa.scrollHeight;
+      chat.novasPendentes = 0;
+      pintarChatDescer();
+    } else if (opcoes.rolar === 'manter') {
+      caixa.scrollTop = topoAntes + (caixa.scrollHeight - alturaAntes);
+    }
+  }
+  function pintarChatCitacao() {
+    if (typeof document === 'undefined') return;
+    var el = document.getElementById('tf-chat-citando');
+    if (el) el.innerHTML = chatCitandoHTML();
+  }
+  function pintarChatDescer() {
+    if (typeof document === 'undefined') return;
+    var el = document.getElementById('tf-chat-descer');
+    if (el) el.innerHTML = chatDescerHTML();
+  }
+  function mesclarChat(novas, antigas) {
+    var ids = {};
+    chat.mensagens.forEach(function (m) { ids[m.id] = true; });
+    var frescas = (novas || []).filter(function (m) {
+      return m && m.id && !ids[m.id];
+    });
+    if (!frescas.length) return 0;
+    chat.mensagens = antigas
+      ? frescas.concat(chat.mensagens)
+      : chat.mensagens.concat(frescas);
+    return frescas.length;
+  }
+  function ultimaChatId() {
+    return chat.mensagens.length
+      ? chat.mensagens[chat.mensagens.length - 1].id : null;
+  }
+  function pararChatPolling() {
+    if (chat.timer) { clearInterval(chat.timer); chat.timer = null; }
+  }
+  function iniciarChatPolling() {
+    pararChatPolling();
+    if (typeof setInterval === 'undefined') return;
+    chat.timer = setInterval(consultarChatNovas, 4000);
+  }
+  async function consultarChatNovas() {
+    if (chat.consultando || !chat.carregado || !ctx) return;
+    if (forum.modo !== 'chat' || !naRota('forum')) {
+      pararChatPolling();
+      return;
+    }
+    if (typeof document !== 'undefined' &&
+        document.visibilityState === 'hidden') return;
+    chat.consultando = true;
+    try {
+      var r = await ctx.api('forumChatNovas', {
+        depois: ultimaChatId(),
+        apagadasDesde: chat.sincronizadoEm,
+      });
+      if (forum.modo !== 'chat' || !naRota('forum')) return;
+      chat.sincronizadoEm = (r && r.servidorEm) || chat.sincronizadoEm;
+      var mudou = false;
+      var removidas = (r && r.removidas) || [];
+      if (removidas.length) {
+        var antes = chat.mensagens.length;
+        chat.mensagens = chat.mensagens.filter(function (m) {
+          return removidas.indexOf(m.id) < 0;
+        });
+        if (chat.citando && removidas.indexOf(chat.citando.id) >= 0) {
+          chat.citando = null;
+          pintarChatCitacao();
+        }
+        mudou = chat.mensagens.length !== antes;
+      }
+      var caixa = typeof document !== 'undefined'
+        ? document.getElementById('tf-chat-mensagens') : null;
+      var noFim = !caixa || chatPertoDoFim(caixa);
+      var qtd = mesclarChat((r && r.mensagens) || []);
+      if (qtd) {
+        mudou = true;
+        if (!noFim) chat.novasPendentes += qtd;
+      }
+      if (mudou) {
+        pintarChatLista({ rolar: qtd && noFim ? 'fim' : null });
+        pintarChatDescer();
+      }
+    } catch (e) {
+      // migration pendente: para de consultar e avisa na tela;
+      // falha de rede passageira só espera o próximo ciclo
+      if (/ainda não foi ligado/.test(erroMsg(e, ''))) {
+        pararChatPolling();
+        chat.erro = erroMsg(e, '');
+        chat.carregado = false;
+        pintarChatLista();
+      }
+    } finally {
+      chat.consultando = false;
+    }
+  }
+  async function carregarChat(g) {
+    var euId = logado() ? ctx.S.eu.id : null;
+    if (chat.dono !== euId) {
+      pararChatPolling();
+      chat = { dono: euId, mensagens: [], carregando: false,
+        carregado: false, erro: '', temMais: false,
+        carregandoAntigas: false, citando: null, enviando: false,
+        sincronizadoEm: null, timer: null, consultando: false,
+        novasPendentes: 0 };
+    }
+    if (chat.carregado) {
+      pintarChatLista({ rolar: 'fim' });
+      iniciarChatPolling();
+      consultarChatNovas();
+      return;
+    }
+    if (chat.carregando) return;
+    chat.carregando = true;
+    chat.erro = '';
+    pintarChatLista();
+    try {
+      var r = await ctx.api('forumChatListar', { limite: 50 });
+      if (g !== geracao || forum.modo !== 'chat' || !naRota('forum')) {
+        return;
+      }
+      chat.mensagens = (r && r.mensagens) || [];
+      chat.temMais = !!(r && r.temMais);
+      chat.sincronizadoEm = (r && r.servidorEm) || null;
+      chat.carregado = true;
+      pintarChatLista({ rolar: 'fim' });
+      iniciarChatPolling();
+    } catch (e) {
+      if (g !== geracao || forum.modo !== 'chat' || !naRota('forum')) {
+        return;
+      }
+      chat.erro = erroMsg(e, 'Não deu pra abrir o grupo agora.');
+      pintarChatLista();
+    } finally {
+      chat.carregando = false;
+    }
+  }
+  async function carregarChatAntigas() {
+    if (!chat.carregado || !chat.temMais || chat.carregandoAntigas ||
+        !chat.mensagens.length) return;
+    chat.carregandoAntigas = true;
+    var btAntigas = typeof document !== 'undefined'
+      ? document.querySelector('[data-tf="chat-antigas"]') : null;
+    if (btAntigas) { btAntigas.disabled = true; btAntigas.textContent = 'Carregando…'; }
+    try {
+      var r = await ctx.api('forumChatListar',
+        { antes: chat.mensagens[0].id, limite: 50 });
+      mesclarChat((r && r.mensagens) || [], true);
+      chat.temMais = !!(r && r.temMais);
+      pintarChatLista({ rolar: 'manter' });
+    } catch (e) {
+      avisar(erroMsg(e, 'Não deu pra carregar as mensagens antigas.'));
+      pintarChatLista({ rolar: 'manter' });
+    } finally {
+      chat.carregandoAntigas = false;
+    }
+  }
+
   function telaForum(c, id) {
     ctx = c;
     var g = ++geracao;
     if (!logado()) {
-      // visitante: convite, sem chamar RPC do fórum
+      // visitante: convite, sem chamar RPC do fórum nem do chat
+      pararChatPolling();
       return '<div id="tf-raiz">' + vitrineForumHTML() + '</div>';
     }
     if (id) {
+      pararChatPolling();
       topicoAtual = { id: id, dados: null, carregando: true, erro: '',
         aba: 'principal' };
       var htmlTopico = '<div id="tf-raiz">' +
@@ -1526,7 +1862,12 @@
     forum.carregando = true;
     forum.erro = '';
     var html = '<div id="tf-raiz">' + forumListaHTML() + '</div>';
-    setTimeout(function () { carregarForum(g); carregarSocial(g); }, 0);
+    setTimeout(function () {
+      carregarForum(g);
+      carregarSocial(g);
+      if (forum.modo === 'chat') carregarChat(g);
+      else pararChatPolling();
+    }, 0);
     return html;
   }
 
@@ -1643,6 +1984,69 @@
     if (acao === 'aba-social') {
       if (naRota('forum')) { forum.aba = b.dataset.aba; pintarForumLista(); }
       else { topicoAtual.aba = b.dataset.aba; pintarTopico(); }
+      if (forum.modo === 'chat' && forum.aba !== 'comunidade') {
+        pintarChatLista({ rolar: 'fim' });
+      }
+      return;
+    }
+    if (acao === 'forum-modo') {
+      forum.modo = b.dataset.modo === 'chat' ? 'chat' : 'duvidas';
+      forum.categoriasAberto = false;
+      pintarForumLista();
+      if (forum.modo === 'chat') carregarChat(g);
+      else pararChatPolling();
+      return;
+    }
+    if (acao === 'chat-retry') {
+      chat.carregado = false;
+      chat.erro = '';
+      carregarChat(g);
+      return;
+    }
+    if (acao === 'chat-antigas') { carregarChatAntigas(); return; }
+    if (acao === 'chat-descer') {
+      chat.novasPendentes = 0;
+      pintarChatLista({ rolar: 'fim' });
+      return;
+    }
+    if (acao === 'chat-responder') {
+      var citada = chat.mensagens.filter(function (m) {
+        return m.id === b.dataset.id;
+      })[0];
+      if (!citada) return;
+      chat.citando = { id: citada.id, autor: citada.autor,
+        autorId: citada.autorId, texto: citada.texto.slice(0, 140),
+        removida: false };
+      pintarChatCitacao();
+      var campoChat = document.querySelector('[data-tf-chat-campo]');
+      if (campoChat && campoChat.focus) campoChat.focus();
+      return;
+    }
+    if (acao === 'chat-citar-cancelar') {
+      chat.citando = null;
+      pintarChatCitacao();
+      return;
+    }
+    if (acao === 'chat-apagar') {
+      var okChat = typeof window === 'undefined' || !window.confirm ||
+        window.confirm('Apagar esta mensagem do grupo?');
+      if (!okChat) return;
+      b.disabled = true;
+      try {
+        await ctx.api('forumChatApagar', { id: b.dataset.id });
+        chat.mensagens = chat.mensagens.filter(function (m) {
+          return m.id !== b.dataset.id;
+        });
+        if (chat.citando && chat.citando.id === b.dataset.id) {
+          chat.citando = null;
+          pintarChatCitacao();
+        }
+        pintarChatLista({ rolar: 'manter' });
+        avisar('Mensagem apagada.');
+      } catch (e) {
+        b.disabled = false;
+        avisar(erroMsg(e, 'Não deu pra apagar agora.'));
+      }
       return;
     }
     if (acao === 'categorias') {
@@ -1791,8 +2195,24 @@
       }
     });
 
+    // voltar pra aba com o chat aberto: sincroniza na hora
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible' &&
+          forum.modo === 'chat' && naRota('forum')) {
+        consultarChatNovas();
+      }
+    });
+
     var buscaMembroTimer = null;
     document.addEventListener('input', function (e) {
+      var campoChatInput = e.target.closest &&
+        e.target.closest('[data-tf-chat-campo]');
+      if (campoChatInput) {
+        campoChatInput.style.height = 'auto';
+        campoChatInput.style.height =
+          Math.min(campoChatInput.scrollHeight, 120) + 'px';
+        return;
+      }
       var buscaCategoria = e.target.closest &&
         e.target.closest('[data-tf-busca-categoria]');
       if (buscaCategoria) { filtrarCategorias(buscaCategoria); return; }
@@ -1851,6 +2271,20 @@
     });
 
     document.addEventListener('keydown', function (e) {
+      // chat: Enter envia, Shift+Enter quebra a linha
+      var campoChatKey = e.target.closest &&
+        e.target.closest('[data-tf-chat-campo]');
+      if (campoChatKey && e.key === 'Enter' && !e.shiftKey &&
+          !e.isComposing) {
+        e.preventDefault();
+        var formChat = campoChatKey.closest('[data-tf-form="chat-enviar"]');
+        if (formChat && formChat.requestSubmit) formChat.requestSubmit();
+        else if (formChat) {
+          formChat.dispatchEvent(new Event('submit',
+            { bubbles: true, cancelable: true }));
+        }
+        return;
+      }
       if (e.key === 'Escape') {
         if (forum.categoriasAberto) fecharCategorias(true);
         fecharPerfil();
@@ -1957,6 +2391,39 @@
           avisar('Tópico publicado. 💀');
           if (r && r.id != null) irPara('forum-' + r.id);
           else if (naRota('forum')) carregarForum(++geracao);
+        } else if (f.dataset.tfForm === 'chat-enviar') {
+          var textoChat = (dados.texto || '').trim();
+          if (!textoChat) {
+            if (botao) botao.disabled = false;
+            return;
+          }
+          if (chat.enviando) {
+            if (botao) botao.disabled = false;
+            return;
+          }
+          chat.enviando = true;
+          try {
+            var rChat = await ctx.api('forumChatEnviar', {
+              texto: textoChat,
+              respondeA: chat.citando ? chat.citando.id : null,
+            });
+            if (rChat && rChat.mensagem) {
+              mesclarChat([rChat.mensagem]);
+            }
+            chat.citando = null;
+            pintarChatCitacao();
+            var campoEnvio = f.querySelector('[data-tf-chat-campo]');
+            if (campoEnvio) {
+              campoEnvio.value = '';
+              campoEnvio.style.height = '';
+            }
+            if (erroEl) erroEl.textContent = '';
+            pintarChatLista({ rolar: 'fim' });
+            if (campoEnvio && campoEnvio.focus) campoEnvio.focus();
+          } finally {
+            chat.enviando = false;
+            if (botao) botao.disabled = false;
+          }
         } else if (f.dataset.tfForm === 'responder') {
           var resposta = (dados.texto || '').trim();
           if (!resposta) throw new Error('Escreva sua resposta.');
@@ -1991,10 +2458,15 @@
       perfilHTML: perfilHTML,
       pessoaLinhaHTML: pessoaLinhaHTML,
       categoriasHTML: categoriasHTML,
+      chatHTML: chatHTML,
+      chatListaHTML: chatListaHTML,
+      chatMensagemHTML: chatMensagemHTML,
+      modoForumHTML: modoForumHTML,
+      mesclarChat: mesclarChat,
       tempo: tempo,
       _estado: function () {
         return { trilha: trilha, forum: forum, topicoAtual: topicoAtual,
-          social: social };
+          social: social, chat: chat };
       },
     },
   };

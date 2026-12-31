@@ -1234,3 +1234,67 @@ code{background:var(--fundo);padding:3px 8px;border-radius:6px;overflow-wrap:any
   .tf-categoria-painel{width:100%}
   .tf-social-secao{padding:9px 10px}
 }
+
+/* Chat do grupo (Grupo Bizu Militar): aba Dúvidas | Grupo + bolhas
+   estilo WhatsApp na identidade da casa (minha amarela à direita,
+   colegas à esquerda com avatar/nome). Polling curto, sem realtime. */
+.tf-abas-modo{display:grid;grid-template-columns:1fr 1fr;background:var(--fundo);border:1.5px solid var(--linha);border-radius:14px;padding:5px;gap:4px}
+.tf-abas-modo button{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;background:none;font:inherit;font-size:15px;font-weight:650;padding:10px;border-radius:10px;cursor:pointer;color:inherit}
+.tf-abas-modo [aria-selected=true]{background:var(--amarelo);color:var(--tinta)}
+.tf-chat{display:grid;grid-template-rows:auto minmax(0,1fr) auto auto auto;border:1.5px solid var(--linha);border-radius:16px;background:var(--fundo);overflow:hidden;height:min(68vh,640px);min-height:420px}
+.tf-chat-cabeca{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--papel);border-bottom:1.5px solid var(--linha)}
+.tf-chat-grupo-icone{flex:none;width:40px;height:40px;border-radius:50%;background:var(--amarelo);color:var(--tinta);display:grid;place-items:center}
+.tf-chat-grupo-nome{display:grid;line-height:1.2;min-width:0}
+.tf-chat-grupo-nome b{font-size:16.5px}
+.tf-chat-grupo-nome small{color:var(--cinza);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tf-chat-mensagens{overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:3px;scroll-behavior:smooth}
+.tf-chat-antigas{display:flex;justify-content:center;padding:2px 0 10px}
+.tf-chat-dia{display:flex;justify-content:center;margin:12px 0 8px}
+.tf-chat-dia span{background:var(--papel);border:1.5px solid var(--linha);border-radius:999px;padding:3px 12px;font-size:12px;font-weight:700;color:var(--cinza)}
+.tf-chat-linha{display:flex;align-items:flex-end;gap:7px;margin-top:9px}
+.tf-chat-linha.agrupada{margin-top:3px}
+.tf-chat-linha.minha{justify-content:flex-end}
+.tf-chat-linha .avatar.pequena{width:30px;height:30px;font-size:13px}
+.tf-chat-avatar-vazio{flex:none;width:30px}
+.tf-chat-bolha{position:relative;max-width:min(78%,560px);background:var(--papel);border:1.5px solid var(--linha);border-radius:14px;border-bottom-left-radius:4px;padding:7px 11px 5px;display:grid;gap:2px;box-shadow:0 1px 2px rgba(20,18,10,.06)}
+.tf-chat-bolha.minha{background:var(--amarelo-claro);border-color:var(--amarelo);border-radius:14px;border-bottom-right-radius:4px}
+.tf-chat-autor{display:flex;align-items:center;gap:6px;font-size:13px}
+.tf-chat-autor .selo{font-size:10px;padding:0 5px}
+.tf-chat-texto{white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;line-height:1.4}
+.tf-chat-meta{display:flex;align-items:center;justify-content:flex-end;gap:8px;font-size:11.5px;color:var(--cinza);font-variant-numeric:tabular-nums}
+.tf-chat-acoes{display:inline-flex;gap:2px;opacity:0;transition:opacity .15s}
+.tf-chat-bolha:hover .tf-chat-acoes,.tf-chat-bolha:focus-within .tf-chat-acoes{opacity:1}
+@media(hover:none){.tf-chat-acoes{opacity:.75}}
+.tf-chat-acoes button{min-height:24px;padding:1px 6px;font-size:11.5px;font-weight:600;border-radius:7px}
+.tf-chat-acoes .tf-apagar{color:var(--errado)}
+.tf-chat-citacao{display:grid;gap:1px;background:rgba(20,18,10,.06);border-left:4px solid var(--amarelo);border-radius:8px;padding:5px 9px;font-size:13px;min-width:0}
+.tf-chat-bolha.minha .tf-chat-citacao{background:rgba(255,255,255,.55)}
+.tf-chat-citacao b{font-size:12.5px}
+.tf-chat-citacao span{color:var(--cinza);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tf-chat-descer{display:flex;justify-content:center}
+.tf-chat-descer{margin:0 0 8px;box-shadow:0 6px 16px rgba(20,18,10,.18)}
+.tf-chat-citando{display:flex;align-items:stretch;gap:6px;padding:8px 12px 0}
+.tf-chat-citando .tf-chat-citacao{flex:1}
+.tf-chat-form{display:flex;align-items:flex-end;gap:8px;padding:10px 12px;background:var(--papel);border-top:1.5px solid var(--linha);flex-wrap:wrap}
+.tf-chat-campo-rotulo{flex:1;min-width:0;font-size:0}
+.tf-chat-campo-rotulo textarea{width:100%;resize:none;min-height:44px;max-height:120px;border:1.5px solid var(--linha);border-radius:22px;padding:11px 16px;font:inherit;font-size:15.5px;background:var(--fundo);color:inherit}
+.tf-chat-campo-rotulo textarea:focus{outline:2px solid var(--amarelo);border-color:var(--tinta)}
+.tf-chat-enviar{flex:none;width:46px;height:46px;border-radius:50%;font-size:18px;display:grid;place-items:center;padding:0}
+.tf-chat-form .tf-erro{flex-basis:100%;margin:0}
+.tf-chat-form .tf-erro:empty{display:none}
+@media(max-width:600px){
+  .tf-chat{height:min(72vh,640px);min-height:380px;border-radius:14px}
+  .tf-chat-mensagens{padding:10px}
+  .tf-chat-bolha{max-width:86%}
+  .tf-abas-modo button{font-size:14px;padding:9px 6px}
+}
+
+/* Novidades do site na home (admin edita na aba Novidades) */
+.novidades-faixa{padding-block:clamp(18px,3vw,30px)}
+.novidades-faixa .cabeca{margin-bottom:12px}
+.novidades-faixa h2{font-size:clamp(20px,2.2vw,26px)}
+.novidades-lista{display:grid;gap:10px}
+.novidade{border:1.5px solid var(--linha);border-left:6px solid var(--amarelo);border-radius:12px;padding:12px 16px;background:var(--papel)}
+.novidade-cabeca{display:flex;justify-content:space-between;align-items:baseline;gap:8px 16px;flex-wrap:wrap}
+.novidade-texto{margin-top:4px;display:grid;gap:6px}
+.novidade-texto p{margin:0}
