@@ -22,7 +22,7 @@
       "destination": "https://ubetzazgfwdclqreagiq.supabase.co/functions/v1/noticias-seo?indice=1"
     },
     {
-      "source": "/noticias/:slug((?!.*\\.html$)(?!.*\\.(jpg|png|jpeg)$).*)",
+      "source":"/noticias/:slug((?!.*\\.(?:html|jpg|png|jpeg)$).+)",
       "destination": "https://ubetzazgfwdclqreagiq.supabase.co/functions/v1/noticias-seo?slug=:slug"
     },
     {
